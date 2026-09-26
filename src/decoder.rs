@@ -4,8 +4,8 @@ use core::fmt;
 #[cfg(feature = "parallel")]
 use rayon::prelude::*;
 
-use butterfly_fft::core::kernel::ButterflyKernels;
-use butterfly_fft::error::TransformLengthError;
+use butterfly_fft::error::TransformError;
+use butterfly_fft::kernel::ButterflyKernels;
 
 use crate::evaluate::score_candidates;
 use crate::interpolation::{ReencodePlan, interpolate_reencoded_into};
@@ -37,7 +37,7 @@ pub enum DecodeError {
     /// Polynomial root extraction failed.
     Roots(poly_ring::RootError),
     /// A butterfly-fft execution buffer had inconsistent geometry.
-    Transform(TransformLengthError),
+    Transform(TransformError),
     /// A decoder-internal postcondition was violated.
     InternalInvariant {
         /// Static explanation of the invariant.
@@ -90,8 +90,8 @@ impl From<RootError> for DecodeError {
     }
 }
 
-impl From<TransformLengthError> for DecodeError {
-    fn from(error: TransformLengthError) -> Self {
+impl From<TransformError> for DecodeError {
+    fn from(error: TransformError) -> Self {
         Self::Transform(error)
     }
 }
@@ -363,11 +363,11 @@ impl<F: ButterflyKernels> GsPlan<F> {
             return Err(error);
         }
         if let Err(error) = alekhnovich_roots_into(
+            &mut scratch.root_candidates,
             scratch.interpolation_output.y_coefficients(),
             self.parameters.max_degree(),
             self.root_limits,
             &mut scratch.roots,
-            &mut scratch.root_candidates,
         ) {
             output.clear();
             clear_distances(distances);

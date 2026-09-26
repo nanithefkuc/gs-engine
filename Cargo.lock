@@ -62,8 +62,11 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
 name = "butterfly-fft"
-version = "0.1.1"
+version = "1.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3dea1ededc3fe8002280fcc96b9cd79fdf8172b239105d630e7bfdc67f3a4430"
 dependencies = [
+ "archmage",
  "fgf",
  "simdispatch",
 ]
@@ -214,8 +217,9 @@ checksum = "252afb9ae5eaa683babdc6a068b3f5726eb19e05070c731f9b2a23a7c3e8ed34"
 
 [[package]]
 name = "fgf"
-version = "0.7.1"
+version = "1.2.1"
 dependencies = [
+ "archmage",
  "simdispatch",
 ]
 
@@ -226,23 +230,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3e0f1c7c3a72c66fd80abe965175f7523475c0489a87d3ff9d6e8c87d87a9d2d"
 
 [[package]]
-name = "gfm"
-version = "0.0.0"
-source = "git+https://github.com/nanithefkuc/gfm?rev=3eec6a643b3a88deed7ea05b5e9b2746bceff8f4#3eec6a643b3a88deed7ea05b5e9b2746bceff8f4"
-dependencies = [
- "fgf",
- "poly-ring",
-]
-
-[[package]]
 name = "gs-engine"
 version = "0.1.0"
 dependencies = [
  "butterfly-fft",
  "criterion",
  "fgf",
- "gfm",
  "poly-ring",
+ "polymat",
  "rayon",
 ]
 
@@ -311,9 +306,17 @@ dependencies = [
 
 [[package]]
 name = "poly-ring"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "butterfly-fft",
+ "fgf",
+]
+
+[[package]]
+name = "polymat"
+version = "0.1.0"
+source = "git+https://github.com/nanithefkuc/polymat?rev=b9e7ab5a7882fcc30596a52169a824946454011c#b9e7ab5a7882fcc30596a52169a824946454011c"
+dependencies = [
  "fgf",
 ]
 
@@ -580,3 +583,11 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
+
+[[patch.unused]]
+name = "butterfly-fft"
+version = "1.0.0"
+
+[[patch.unused]]
+name = "gfm"
+version = "1.0.1"

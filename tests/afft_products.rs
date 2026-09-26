@@ -1,7 +1,9 @@
 use fgf::field::Field;
 use fgf::kernel::FieldKernels;
 use fgf::{Gf8B, Gf16};
-use poly_ring::{Polynomial, PolynomialProductScratch, ProductStrategy, multiply_batch_truncated};
+use poly_ring::{
+    Polynomial, PolynomialProductScratch, ProductStrategy, multiply_batch_truncated_into,
+};
 
 fn generated<F: FieldKernels>(count: usize, mut state: u64) -> Polynomial<F> {
     let coefficients: Vec<_> = (0..count)
@@ -10,13 +12,13 @@ fn generated<F: FieldKernels>(count: usize, mut state: u64) -> Polynomial<F> {
                 .wrapping_mul(6_364_136_223_846_793_005)
                 .wrapping_add(1_442_695_040_888_963_407);
             let bytes = state.to_le_bytes();
-            F::read(&bytes[..F::BYTES])
+            F::decode(&bytes[..F::BYTES])
         })
         .collect();
     Polynomial::from_coefficients(&coefficients).unwrap()
 }
 
-fn compare_forced<F: butterfly_fft::core::kernel::ButterflyKernels>(
+fn compare_forced<F: butterfly_fft::kernel::ButterflyKernels>(
     left: &Polynomial<F>,
     right: &Polynomial<F>,
     coefficient_count: usize,
@@ -24,20 +26,20 @@ fn compare_forced<F: butterfly_fft::core::kernel::ButterflyKernels>(
     let mut scratch = PolynomialProductScratch::new();
     let mut schoolbook = Vec::new();
     let mut afft = Vec::new();
-    multiply_batch_truncated(
+    multiply_batch_truncated_into(
+        &mut schoolbook,
         &[(left, right)],
         coefficient_count,
         ProductStrategy::Schoolbook,
         &mut scratch,
-        &mut schoolbook,
     )
     .unwrap();
-    multiply_batch_truncated(
+    multiply_batch_truncated_into(
+        &mut afft,
         &[(left, right)],
         coefficient_count,
         ProductStrategy::Afft,
         &mut scratch,
-        &mut afft,
     )
     .unwrap();
     assert_eq!(afft.len(), schoolbook.len());
@@ -88,7 +90,8 @@ fn batched_rows_match_independent_products() {
     let pairs: Vec<_> = left.iter().zip(&right).collect();
     let mut scratch = PolynomialProductScratch::new();
     let mut actual = Vec::new();
-    multiply_batch_truncated(&pairs, 61, ProductStrategy::Afft, &mut scratch, &mut actual).unwrap();
+    multiply_batch_truncated_into(&mut actual, &pairs, 61, ProductStrategy::Afft, &mut scratch)
+        .unwrap();
 
     let expected: Vec<_> = pairs
         .iter()
@@ -105,22 +108,22 @@ fn zero_truncated_and_auto_products_are_canonical() {
     let value = generated::<Gf8B>(31, 9);
     let mut scratch = PolynomialProductScratch::new();
     let mut output = Vec::new();
-    multiply_batch_truncated(
+    multiply_batch_truncated_into(
+        &mut output,
         &[(&zero, &value), (&value, &zero), (&value, &value)],
         0,
         ProductStrategy::Auto,
         &mut scratch,
-        &mut output,
     )
     .unwrap();
     assert_eq!(output, vec![zero.clone(), zero.clone(), zero.clone()]);
 
-    multiply_batch_truncated(
+    multiply_batch_truncated_into(
+        &mut output,
         &[(&value, &value), (&value, &value), (&value, &value)],
         61,
         ProductStrategy::Auto,
         &mut scratch,
-        &mut output,
     )
     .unwrap();
     let expected = value.multiply(&value).unwrap();

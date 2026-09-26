@@ -21,7 +21,7 @@ const ROOT_LIMITS: AlekhnovichLimits =
 const PARAMETER_LIMITS: ParameterLimits = ParameterLimits::new(8, 16, usize::MAX, usize::MAX);
 
 fn elem_u64<F: Field>(value: u64) -> F::Elem {
-    F::read(&value.to_le_bytes()[..F::BYTES])
+    F::decode(&value.to_le_bytes()[..F::BYTES])
 }
 
 /// Deterministic pseudo-random element generator (xorshift64).
@@ -74,7 +74,7 @@ fn corrupted<F: FieldKernels>(
 
 #[test]
 fn transform_received_interpolant_satisfies_constraints_on_additive_domain() {
-    fn check<F: butterfly_fft::core::kernel::ButterflyKernels>(size: usize, rng: &mut Rng) {
+    fn check<F: butterfly_fft::kernel::ButterflyKernels>(size: usize, rng: &mut Rng) {
         let max_degree = size / 3;
         let radius = size * 2 / 5;
         let parameters =
@@ -116,7 +116,7 @@ fn transform_received_interpolant_satisfies_constraints_on_additive_domain() {
 
 #[test]
 fn transform_module_matches_newton_module_on_additive_domain() {
-    fn check<F: butterfly_fft::core::kernel::ButterflyKernels>(size: usize, rng: &mut Rng) {
+    fn check<F: butterfly_fft::kernel::ButterflyKernels>(size: usize, rng: &mut Rng) {
         let max_degree = size / 3;
         let radius = size * 2 / 5;
         let parameters =
@@ -174,7 +174,7 @@ fn transform_module_matches_newton_module_on_additive_domain() {
 
 #[test]
 fn additive_decode_matches_arbitrary_decode() {
-    fn check<F: butterfly_fft::core::kernel::ButterflyKernels>(size: usize, rng: &mut Rng) {
+    fn check<F: butterfly_fft::kernel::ButterflyKernels>(size: usize, rng: &mut Rng) {
         let max_degree = size / 3;
         let radius = size * 2 / 5;
         let parameters =
@@ -225,7 +225,7 @@ fn additive_decode_matches_arbitrary_decode() {
 
 #[test]
 fn affine_decode_matches_arbitrary_decode() {
-    fn check<F: butterfly_fft::core::kernel::ButterflyKernels>(size: usize, rng: &mut Rng) {
+    fn check<F: butterfly_fft::kernel::ButterflyKernels>(size: usize, rng: &mut Rng) {
         let max_degree = size / 3;
         let radius = size * 2 / 5;
         let parameters =

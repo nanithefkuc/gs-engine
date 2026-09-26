@@ -89,7 +89,7 @@ impl<F: FieldKernels> InterpolationPlan<F> {
         domain: &crate::domain::EvaluationDomain<F>,
     ) -> Result<Self, InterpolationError>
     where
-        F: butterfly_fft::core::kernel::ButterflyKernels,
+        F: butterfly_fft::kernel::ButterflyKernels,
     {
         let points = domain.points();
         let (vanishing, newton_partials, newton_denominators) =
@@ -399,4 +399,56 @@ fn reserve<T>(
             elements: capacity,
             element_size: core::mem::size_of::<T>(),
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use alloc::vec::Vec;
+    use fgf::Gf8B;
+    use fgf::field::Field;
+
+    use crate::{ConfigError, GsParameters, ParameterLimits};
+
+    use super::{ReencodePlan, reserve};
+
+    fn gf8(value: u8) -> <Gf8B as Field>::Elem {
+        Gf8B::decode(&[value])
+    }
+
+    const LIMITS: ParameterLimits = ParameterLimits::new(8, 16, usize::MAX, usize::MAX);
+
+    #[test]
+    fn reencode_plan_rejects_empty_remaining_support() {
+        // A rate-one tuple validates geometrically but leaves no remaining
+        // support for the factor-reduced module.
+        let parameters = GsParameters::new::<Gf8B>(4, 3, 0, 1, 1, 3, LIMITS).unwrap();
+        assert_eq!(parameters.max_degree() + 1, parameters.code_length());
+        let points: Vec<_> = (0..4u8).map(gf8).collect();
+        assert!(matches!(
+            ReencodePlan::<Gf8B>::new(parameters, &points),
+            Err(super::InterpolationError::InvalidResult { .. })
+        ));
+    }
+
+    #[test]
+    fn reencode_plan_rejects_repeated_support_points() {
+        let parameters = GsParameters::search::<Gf8B>(8, 5, 1, LIMITS).unwrap();
+        let mut points: Vec<_> = (0..8u8).map(gf8).collect();
+        points[7] = points[0];
+        assert!(matches!(
+            ReencodePlan::<Gf8B>::new(parameters, &points),
+            Err(super::InterpolationError::InvalidResult { .. })
+        ));
+    }
+
+    #[test]
+    fn reserve_reports_unreservable_requests() {
+        let mut values: Vec<u8> = Vec::new();
+        assert!(matches!(
+            reserve(&mut values, usize::MAX, "test buffer"),
+            Err(ConfigError::AllocationFailed { .. })
+        ));
+        reserve(&mut values, 4, "test buffer").unwrap();
+        assert_eq!(values.len(), 0);
+    }
 }

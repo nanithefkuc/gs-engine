@@ -131,9 +131,9 @@ pub enum InterpolationError {
     Polynomial(poly_ring::PolynomialError),
     /// The shared weak-Popov reducer rejected the row geometry or termination
     /// measure.
-    Reduction(gfm::ReduceError),
+    Reduction(polymat::ReduceError),
     /// A `butterfly-fft` transform buffer had inconsistent geometry.
-    Transform(butterfly_fft::error::TransformLengthError),
+    Transform(butterfly_fft::error::TransformError),
     /// Point or received-value length differs from the planned code length.
     LengthMismatch {
         /// Planned number of points.
@@ -237,14 +237,14 @@ impl From<ConfigError> for InterpolationError {
     }
 }
 
-impl From<gfm::ReduceError> for InterpolationError {
-    fn from(error: gfm::ReduceError) -> Self {
+impl From<polymat::ReduceError> for InterpolationError {
+    fn from(error: polymat::ReduceError) -> Self {
         Self::Reduction(error)
     }
 }
 
-impl From<butterfly_fft::error::TransformLengthError> for InterpolationError {
-    fn from(error: butterfly_fft::error::TransformLengthError) -> Self {
+impl From<butterfly_fft::error::TransformError> for InterpolationError {
+    fn from(error: butterfly_fft::error::TransformError) -> Self {
         Self::Transform(error)
     }
 }
@@ -816,4 +816,31 @@ fn validate_nonuniform_result<F: FieldKernels>(
 
 const fn binomial_odd(upper: usize, lower: usize) -> bool {
     lower <= upper && (upper & lower) == lower
+}
+
+#[cfg(test)]
+mod tests {
+    use alloc::vec::Vec;
+    use fgf::Gf8B;
+    use fgf::field::Field;
+
+    use super::fill_powers;
+
+    #[test]
+    fn fill_powers_leaves_empty_slices_untouched() {
+        let mut powers: Vec<<Gf8B as Field>::Elem> = Vec::new();
+        fill_powers(&mut powers, Gf8B::decode(&[1]));
+        assert!(powers.is_empty());
+    }
+
+    #[test]
+    fn fill_powers_builds_geometric_progressions() {
+        let base = Gf8B::decode(&[3]);
+        let mut powers = alloc::vec![Gf8B::decode(&[0]); 4];
+        fill_powers(&mut powers, base);
+        assert_eq!(powers[0], <Gf8B as Field>::Elem::ONE);
+        for window in powers.windows(2) {
+            assert_eq!(window[1], window[0].mul(base));
+        }
+    }
 }

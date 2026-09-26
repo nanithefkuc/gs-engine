@@ -16,7 +16,7 @@ const ROOT_LIMITS: AlekhnovichLimits =
 const PARAMETER_LIMITS: ParameterLimits = ParameterLimits::new(8, 16, usize::MAX, usize::MAX);
 
 fn elem_u64(value: u64) -> <Gf16 as Field>::Elem {
-    Gf16::read(&value.to_le_bytes()[..Gf16::BYTES])
+    Gf16::decode(&value.to_le_bytes()[..Gf16::BYTES])
 }
 
 struct CountingAllocator;

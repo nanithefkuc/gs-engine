@@ -3,7 +3,7 @@ use alloc::vec::Vec;
 use fgf::field::Elem;
 use fgf::kernel::FieldKernels;
 use fgf::ops;
-use gfm::{PopovLeadingTerm, WeakPopovBasis, WeakPopovScratch, weak_popov_basis_with_scratch};
+use polymat::{PopovLeadingTerm, WeakPopovBasis, WeakPopovScratch, weak_popov_basis_scratch};
 
 use crate::{ConfigError, GsParameters};
 use poly_ring::{BivariatePolynomial, Polynomial};
@@ -182,7 +182,7 @@ impl<F: FieldKernels> ModuleSlab<F> {
             };
             let shifted_degree = degree
                 .checked_add(shift)
-                .ok_or(gfm::ReduceError::DegreeOverflow { degree, shift })?;
+                .ok_or(polymat::ReduceError::DegreeOverflow { degree, shift })?;
             let candidate = PopovLeadingTerm {
                 degree,
                 column,
@@ -204,7 +204,7 @@ impl<F: FieldKernels> ModuleSlab<F> {
         let bytes = &self.coefficients[start..start + self.x_capacity * F::BYTES];
         let degree = (0..maximum).rev().find(|&degree| {
             let offset = degree * F::BYTES;
-            !F::read(&bytes[offset..offset + F::BYTES]).is_zero()
+            !F::decode(&bytes[offset..offset + F::BYTES]).is_zero()
         });
         let index = self.column_index(row, column);
         self.degrees[index] = degree;
@@ -260,7 +260,7 @@ impl<F: FieldKernels> ModuleScratch<F> {
                 .map(Polynomial::retained_capacity_bytes)
                 .sum::<usize>()
             + self.received_powers.capacity() * core::mem::size_of::<Polynomial<F>>()
-            + self.reduction.capacity() * core::mem::size_of::<Option<usize>>()
+            + self.reduction.retained_bytes()
             + self.transform_rows.capacity()
             + self.conversion.capacity()
     }
@@ -302,7 +302,7 @@ impl<F: FieldKernels> Default for ModuleScratch<F> {
 
 /// Construct an interpolation polynomial by reducing the Guruswami–Sudan
 /// interpolation module to weak Popov form.
-pub fn interpolate_module<F: butterfly_fft::core::kernel::ButterflyKernels>(
+pub fn interpolate_module<F: butterfly_fft::kernel::ButterflyKernels>(
     parameters: GsParameters,
     points: &[F::Elem],
     values: &[F::Elem],
@@ -329,7 +329,7 @@ pub fn interpolate_module<F: butterfly_fft::core::kernel::ButterflyKernels>(
 /// received word is interpolated by an inverse `butterfly-fft` transform plus
 /// novel-to-monomial conversion (`O(n log n)`) instead of incremental Newton
 /// interpolation (`O(n²)`).
-pub fn interpolate_module_into<F: butterfly_fft::core::kernel::ButterflyKernels>(
+pub fn interpolate_module_into<F: butterfly_fft::kernel::ButterflyKernels>(
     parameters: GsParameters,
     points: &[F::Elem],
     values: &[F::Elem],
@@ -379,7 +379,7 @@ pub fn interpolate_module_into<F: butterfly_fft::core::kernel::ButterflyKernels>
         scratch.basis.recompute_leading(row, &plan.column_shifts)?;
     }
 
-    weak_popov_basis_with_scratch::<F, _>(
+    weak_popov_basis_scratch::<F, _>(
         &mut scratch.basis,
         &plan.column_shifts,
         &mut scratch.reduction,
@@ -414,14 +414,14 @@ pub fn interpolate_module_into<F: butterfly_fft::core::kernel::ButterflyKernels>
 /// novel-to-monomial conversion in place, then reads the monomial coefficients
 /// back into the `received` polynomial. Allocation-free once `transform_rows`
 /// and `conversion` are sized for the domain.
-fn interpolate_received_transform<F: butterfly_fft::core::kernel::ButterflyKernels>(
+fn interpolate_received_transform<F: butterfly_fft::kernel::ButterflyKernels>(
     domain: &crate::domain::EvaluationDomain<F>,
     values: &[F::Elem],
     transform_rows: &mut Vec<u8>,
     conversion: &mut Vec<u8>,
     received: &mut Polynomial<F>,
 ) -> Result<(), InterpolationError> {
-    use butterfly_fft::basis::{conversion_scratch_elements, inverse_interpolate_bytes};
+    use butterfly_fft::basis::{conversion_scratch_elements, interpolate_bytes_scratch};
 
     let plan = domain
         .transform_plan()
@@ -451,10 +451,10 @@ fn interpolate_received_transform<F: butterfly_fft::core::kernel::ButterflyKerne
 
     for (point, &value) in values.iter().enumerate() {
         let start = point * row_len;
-        F::write(&mut transform_rows[start..start + row_len], value);
+        F::encode(&mut transform_rows[start..start + row_len], value);
     }
 
-    inverse_interpolate_bytes::<F>(
+    interpolate_bytes_scratch::<F>(
         &mut transform_rows[..evaluation_bytes],
         row_len,
         plan,
@@ -563,7 +563,7 @@ impl<F: FieldKernels> WeakPopovBasis<F> for ModuleSlab<F> {
             return F::Elem::ZERO;
         }
         let start = self.column_byte_offset(row, column) + degree * F::BYTES;
-        F::read(&self.coefficients[start..start + F::BYTES])
+        F::decode(&self.coefficients[start..start + F::BYTES])
     }
 
     fn leading_term(
@@ -655,7 +655,7 @@ impl<F: FieldKernels> WeakPopovBasis<F> for ModuleSlab<F> {
             }
 
             let start = self.column_byte_offset(target, column) + shifted_pivot_degree * F::BYTES;
-            if F::read(&self.coefficients[start..start + F::BYTES]).is_zero() {
+            if F::decode(&self.coefficients[start..start + F::BYTES]).is_zero() {
                 self.recompute_degree(target, column, shifted_pivot_degree);
             }
         }
@@ -768,7 +768,7 @@ impl<F: FieldKernels> ReencodeScratch<F> {
             + self.reduced_powers.capacity() * core::mem::size_of::<Polynomial<F>>()
             + self.shifted_received.capacity() * core::mem::size_of::<F::Elem>()
             + self.reduced_values.capacity() * core::mem::size_of::<F::Elem>()
-            + self.reduction.capacity() * core::mem::size_of::<Option<usize>>()
+            + self.reduction.retained_bytes()
     }
 }
 
@@ -856,7 +856,7 @@ pub(crate) fn interpolate_reencoded_into<F: FieldKernels>(
         )?;
         scratch.basis.recompute_leading(row, &plan.reduced_shifts)?;
     }
-    weak_popov_basis_with_scratch::<F, _>(
+    weak_popov_basis_scratch::<F, _>(
         &mut scratch.basis,
         &plan.reduced_shifts,
         &mut scratch.reduction,
@@ -1016,4 +1016,114 @@ fn ensure_elements<E: Elem>(
     }
     values.resize(required, E::ZERO);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use alloc::vec::Vec;
+    use fgf::Gf8B;
+    use fgf::field::{Elem, Field};
+
+    use super::{ensure_elements, resize_zeroed};
+    use crate::{ConfigError, GsParameters, ParameterLimits};
+
+    const LIMITS: ParameterLimits = ParameterLimits::new(8, 16, usize::MAX, usize::MAX);
+
+    #[test]
+    fn resize_zeroed_reports_unreservable_requests() {
+        let mut values: Vec<u8> = Vec::new();
+        assert!(matches!(
+            resize_zeroed(&mut values, usize::MAX, "test buffer"),
+            Err(ConfigError::AllocationFailed { .. })
+        ));
+        resize_zeroed(&mut values, 4, "test buffer").unwrap();
+        assert_eq!(values, alloc::vec![0; 4]);
+        resize_zeroed(&mut values, 2, "test buffer").unwrap();
+        assert_eq!(values.len(), 2);
+    }
+
+    #[test]
+    fn ensure_elements_reports_unreservable_requests() {
+        let mut values: Vec<<Gf8B as Field>::Elem> = Vec::new();
+        assert!(matches!(
+            ensure_elements(&mut values, usize::MAX, "test buffer"),
+            Err(ConfigError::AllocationFailed { .. })
+        ));
+        ensure_elements(&mut values, 3, "test buffer").unwrap();
+        assert!(values.iter().all(|value| value.is_zero()));
+    }
+
+    #[test]
+    fn slab_rejects_columns_beyond_its_x_capacity() {
+        // A column polynomial wider than the prepared X capacity is rejected
+        // with its required and available widths.
+        let parameters = GsParameters::new::<Gf8B>(7, 2, 2, 1, 2, 4, LIMITS).unwrap();
+        let mut slab = super::ModuleSlab::<Gf8B>::new();
+        slab.prepare(parameters).unwrap();
+        let one_elem = Gf8B::decode(&[1]);
+        let wide = poly_ring::Polynomial::<Gf8B>::from_coefficients(&alloc::vec![one_elem; 1_000])
+            .unwrap();
+        assert!(wide.coefficient_count() > slab.x_capacity);
+        assert!(matches!(
+            slab.set_column(0, 0, &wide),
+            Err(ConfigError::ResourceLimitExceeded { .. })
+        ));
+    }
+
+    #[test]
+    fn slab_update_rejects_shifts_beyond_its_x_capacity() {
+        use polymat::WeakPopovBasis;
+
+        let parameters = GsParameters::new::<Gf8B>(7, 2, 2, 1, 2, 4, LIMITS).unwrap();
+        let mut slab = super::ModuleSlab::<Gf8B>::new();
+        slab.prepare(parameters).unwrap();
+        let one = poly_ring::Polynomial::<Gf8B>::from_coefficients(&[Gf8B::decode(&[1])]).unwrap();
+        slab.set_column(0, 0, &one).unwrap();
+        slab.set_column(1, 0, &one).unwrap();
+        let shifts = alloc::vec![0, 0, 0];
+        slab.recompute_leading(0, &shifts).unwrap();
+        slab.recompute_leading(1, &shifts).unwrap();
+        // A shift that pushes the pivot row past the X capacity is rejected
+        // before any coefficient is touched.
+        assert!(matches!(
+            slab.add_scaled_shifted_assign(0, 1, Gf8B::decode(&[1]), slab.x_capacity, &shifts),
+            Err(super::InterpolationError::Config(
+                ConfigError::ResourceLimitExceeded { .. }
+            ))
+        ));
+    }
+
+    #[test]
+    fn slab_coefficient_past_capacity_reads_zero() {
+        use polymat::WeakPopovBasis;
+
+        let parameters = GsParameters::new::<Gf8B>(7, 2, 2, 1, 2, 4, LIMITS).unwrap();
+        let mut slab = super::ModuleSlab::<Gf8B>::new();
+        slab.prepare(parameters).unwrap();
+        // Degrees past the X capacity read as zero rather than indexing out
+        // of the packed slab.
+        assert!(slab.coefficient(0, 0, slab.x_capacity).is_zero());
+        assert!(slab.coefficient(0, 0, usize::MAX).is_zero());
+    }
+
+    #[test]
+    fn power_fill_reports_unreservable_requests() {
+        let one = poly_ring::Polynomial::<Gf8B>::from_coefficients(&[Gf8B::decode(&[1])]).unwrap();
+        let mut powers = Vec::new();
+        assert!(matches!(
+            super::fill_polynomial_powers(&one, usize::MAX - 1, &mut powers),
+            Err(super::InterpolationError::Config(
+                ConfigError::AllocationFailed { .. }
+            ))
+        ));
+        super::fill_polynomial_powers(&one, 2, &mut powers).unwrap();
+        assert_eq!(powers.len(), 3);
+    }
+
+    #[test]
+    fn reencode_scratch_default_matches_new() {
+        let _fresh = super::ReencodeScratch::<Gf8B>::default();
+        #[cfg(feature = "internals")]
+        assert_eq!(_fresh.capacity(), 0);
+    }
 }

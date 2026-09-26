@@ -10,7 +10,7 @@
 //! module construction, factor reconstruction, candidate unshift) against the
 //! direct path as the differential oracle.
 
-use butterfly_fft::core::kernel::ButterflyKernels;
+use butterfly_fft::kernel::ButterflyKernels;
 use fgf::field::{Elem, Field};
 use fgf::kernel::FieldKernels;
 use fgf::{Gf8B, Gf16, Gf32};
@@ -35,7 +35,7 @@ impl Lcg {
 }
 
 fn element<F: FieldKernels>(value: u64) -> F::Elem {
-    F::read(&value.to_le_bytes()[..F::BYTES])
+    F::decode(&value.to_le_bytes()[..F::BYTES])
 }
 
 fn nonzero_delta<F: FieldKernels>(value: u64) -> F::Elem {

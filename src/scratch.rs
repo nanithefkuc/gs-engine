@@ -1,7 +1,7 @@
 use alloc::vec::Vec;
 
 use butterfly_fft::basis::conversion_scratch_elements;
-use butterfly_fft::core::kernel::ButterflyKernels;
+use butterfly_fft::kernel::ButterflyKernels;
 
 use crate::geometry::checked_product;
 use crate::interpolation::{ModuleScratch, ReencodeScratch};
@@ -133,5 +133,54 @@ fn reserve_zeroed<T: Default + Clone>(
 impl<F: ButterflyKernels> Default for DecodeScratch<F> {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use alloc::vec::Vec;
+    use fgf::field::Field;
+    use fgf::{Gf8B, Gf16};
+
+    use super::reserve_zeroed;
+    use crate::ConfigError;
+
+    #[test]
+    fn reserve_evaluation_rejects_geometric_overflow() {
+        let mut scratch = super::DecodeScratch::<Gf8B>::new();
+        // A candidate row that overflows the address space fails before any
+        // reservation runs.
+        assert!(matches!(
+            scratch.reserve_evaluation(usize::MAX, usize::MAX),
+            Err(ConfigError::GeometryOverflow { .. })
+        ));
+        // A two-byte element width overflows the row product one step
+        // earlier, at the row-bytes product itself.
+        let mut wide = super::DecodeScratch::<Gf16>::new();
+        assert!(matches!(
+            wide.reserve_evaluation(1, usize::MAX),
+            Err(ConfigError::GeometryOverflow { .. })
+        ));
+        // Zero geometry succeeds without retaining storage.
+        scratch.reserve_evaluation(0, 0).unwrap();
+        assert_eq!(scratch.evaluation_capacity_bytes(), 0);
+        // A small geometry reserves zeroed storage for both buffers.
+        scratch.reserve_evaluation(8, 2).unwrap();
+        assert!(scratch.evaluation_capacity_bytes() >= 8 * 2 * Gf8B::BYTES);
+        assert!(scratch.conversion_capacity_bytes() > 0);
+    }
+
+    #[test]
+    fn reserve_zeroed_reports_unreservable_requests() {
+        let mut values: Vec<u8> = Vec::new();
+        assert!(matches!(
+            reserve_zeroed(&mut values, usize::MAX, "test buffer"),
+            Err(ConfigError::AllocationFailed { .. })
+        ));
+        reserve_zeroed(&mut values, 4, "test buffer").unwrap();
+        assert_eq!(values, alloc::vec![0; 4]);
+        // Re-reserving within capacity keeps the existing storage.
+        reserve_zeroed(&mut values, 2, "test buffer").unwrap();
+        assert_eq!(values.len(), 4);
     }
 }

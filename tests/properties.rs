@@ -5,7 +5,7 @@ use poly_ring::{BaseFieldRoots, Polynomial, base_field_roots};
 
 fn element<F: Field>(value: u64) -> F::Elem {
     let bytes = value.to_le_bytes();
-    F::read(&bytes[..F::BYTES])
+    F::decode(&bytes[..F::BYTES])
 }
 
 fn generated<F: FieldKernels>(mut state: u64, count: usize) -> Polynomial<F> {
@@ -37,7 +37,7 @@ fn assert_evaluation_homomorphisms<F: FieldKernels>() {
             left.evaluate(point).mul(right.evaluate(point))
         );
         if !left.is_zero() {
-            assert_eq!(product.exact_divide(&left).unwrap(), right);
+            assert_eq!(product.divide_exact(&left).unwrap(), right);
         }
     }
 }

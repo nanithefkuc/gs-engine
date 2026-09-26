@@ -1,13 +1,13 @@
 #![cfg(feature = "internals")]
 
-use butterfly_fft::core::kernel::ButterflyKernels;
+use butterfly_fft::kernel::ButterflyKernels;
 use fgf::field::Field;
 use fgf::{Gf8B, Gf16};
 use gs_engine::{DecodeScratch, EvaluationDomain, ScoringStrategy, score_candidates_with_strategy};
 use poly_ring::Polynomial;
 
 fn element<F: Field>(value: u64) -> F::Elem {
-    F::read(&value.to_le_bytes()[..F::BYTES])
+    F::decode(&value.to_le_bytes()[..F::BYTES])
 }
 
 fn candidate<F: ButterflyKernels>(degree: usize, seed: usize) -> Polynomial<F> {

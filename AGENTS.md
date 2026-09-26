@@ -12,7 +12,7 @@ polynomial root extraction, and Hamming-radius filtering. The crate is
 
 Field arithmetic and vector kernels come from [`fgf`](https://github.com/nanithefkuc/fgf);
 the additive-FFT transform comes from [`butterfly-fft`](https://github.com/nanithefkuc/butterfly-fft);
-GF linear algebra comes from [`gfm`](https://github.com/nanithefkuc/gfm). This
+polynomial-module reduction comes from [`polymat`](https://github.com/nanithefkuc/polymat). This
 crate owns the GS algorithm itself — parameter search, interpolation, root
 extraction, and candidate scoring.
 
@@ -32,10 +32,10 @@ extraction, and candidate scoring.
 ## Dependencies
 
 - `fgf` — field arithmetic, packed-element kernels, backend dispatch. Pinned by
-  git revision. The `SIMD_BACKEND` env var (owned by `simdispatch`) selects the
+  exact registry release. The `SIMD_BACKEND` env var (owned by `simdispatch`) selects the
   runtime backend, downgrade-only.
 - `butterfly-fft` — additive FFT for batch polynomial multiplication.
-- `gfm` — GF linear algebra for module interpolation.
+- `polymat` — shifted weak-Popov reduction for module interpolation.
 
 **Do not write `unsafe` SIMD in this crate.** All intrinsics live upstream in
 `fgf` and `butterfly-fft`. The crate root carries `#![forbid(unsafe_code)]`.
@@ -49,11 +49,15 @@ nothing behind it is a compatibility promise.
 
 ## Code conventions
 
-- Rust 1.89 or newer, edition 2024.
+- Rust 1.93 or newer, edition 2024.
 - No `unsafe` code (`#![forbid(unsafe_code)]` at the crate root).
 - Field arithmetic goes through `fgf`; never hand-roll a field loop.
-- `mod.rs` and `lib.rs` hold declarations only — module docs, `mod`, `pub use`,
-  and plain type declarations. No function bodies, no `impl` blocks.
+- Subtrees are declared by a module-named file beside the directory
+  (`kernel.rs` + `kernel/`); `mod.rs` is legacy inventory, converted when a
+  directory is restructured. A module-named file or `lib.rs` holds the module
+  doc, submodule declarations, re-exports, and the subtree's shared surface
+  only — concrete implementations are submodules. Size budgets and section
+  fences follow the umbrella's "Code organization".
 - Do not put development history in doc comments: no milestone tags, no
   references to superseded designs, no phase numbering.
 

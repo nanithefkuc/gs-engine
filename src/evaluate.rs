@@ -1,7 +1,7 @@
 use alloc::vec::Vec;
 
-use butterfly_fft::basis::{conversion_scratch_elements, monomial_to_novel_bytes};
-use butterfly_fft::core::kernel::ButterflyKernels;
+use butterfly_fft::basis::{conversion_scratch_elements, monomial_to_novel_bytes_scratch};
+use butterfly_fft::kernel::ButterflyKernels;
 
 use crate::decoder::DecodeError;
 use crate::{ConfigError, DecodeScratch, EvaluationDomain};
@@ -249,14 +249,14 @@ fn score_butterfly_fft<F: ButterflyKernels>(
         let lane_offset = lane * F::BYTES;
         for (degree, coefficient) in candidate.coefficients().enumerate() {
             let row_offset = degree * row_len + lane_offset;
-            F::write(
+            F::encode(
                 &mut scratch.packed_evaluations[row_offset..row_offset + F::BYTES],
                 coefficient,
             );
         }
     }
 
-    monomial_to_novel_bytes::<F>(
+    monomial_to_novel_bytes_scratch::<F>(
         &mut scratch.packed_evaluations[..evaluation_bytes],
         row_len,
         plan,
@@ -277,7 +277,7 @@ fn score_butterfly_fft<F: ButterflyKernels>(
         let row_offset = point * row_len;
         for (lane, distance) in scratch.distances[..candidate_count].iter_mut().enumerate() {
             let offset = row_offset + lane * F::BYTES;
-            if F::read(&scratch.packed_evaluations[offset..offset + F::BYTES]) != symbol {
+            if F::decode(&scratch.packed_evaluations[offset..offset + F::BYTES]) != symbol {
                 *distance += 1;
             }
         }
@@ -375,12 +375,12 @@ mod tests {
     use fgf::Gf16;
     use fgf::field::Field;
 
-    use super::score_candidates;
-    use crate::{DecodeScratch, EvaluationDomain};
+    use super::{ensure_len, score_candidates};
+    use crate::{ConfigError, DecodeScratch, EvaluationDomain};
     use poly_ring::Polynomial;
 
     fn gf16(value: u16) -> <Gf16 as Field>::Elem {
-        Gf16::read(&value.to_le_bytes())
+        Gf16::decode(&value.to_le_bytes())
     }
 
     #[test]
@@ -410,5 +410,42 @@ mod tests {
         // its exact distance is recorded in parallel with `output`.
         assert_eq!(distances, vec![0]);
         assert!(scratch.evaluation_capacity_bytes() >= domain.len() * 4 * Gf16::BYTES);
+    }
+
+    #[test]
+    fn ensure_len_reports_unreservable_requests() {
+        let mut values: Vec<u8> = Vec::new();
+        assert!(matches!(
+            ensure_len(&mut values, usize::MAX, "test buffer"),
+            Err(ConfigError::AllocationFailed { .. })
+        ));
+        ensure_len(&mut values, 4, "test buffer").unwrap();
+        assert_eq!(values, vec![0; 4]);
+        ensure_len(&mut values, 2, "test buffer").unwrap();
+        assert_eq!(values.len(), 4);
+    }
+
+    #[test]
+    fn empty_candidates_clear_output_and_distances() {
+        use poly_ring::Polynomial as RingPolynomial;
+
+        let domain = EvaluationDomain::<Gf16>::additive_subspace(8).unwrap();
+        let received = vec![gf16(1); domain.len()];
+        let mut scratch = DecodeScratch::new();
+        let stale = RingPolynomial::<Gf16>::constant(gf16(9)).unwrap();
+        let mut output = vec![stale];
+        let mut distances = vec![7usize, 8];
+        score_candidates(
+            &domain,
+            &received,
+            &[],
+            0,
+            &mut scratch,
+            &mut output,
+            &mut Some(&mut distances),
+        )
+        .unwrap();
+        assert!(output.is_empty());
+        assert!(distances.is_empty());
     }
 }

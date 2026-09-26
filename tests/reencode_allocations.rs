@@ -43,7 +43,7 @@ unsafe impl GlobalAlloc for CountingAllocator {
 static ALLOCATOR: CountingAllocator = CountingAllocator;
 
 fn gf16(value: u16) -> <Gf16 as Field>::Elem {
-    Gf16::read(&value.to_le_bytes())
+    Gf16::decode(&value.to_le_bytes())
 }
 
 #[test]

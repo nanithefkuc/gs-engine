@@ -3,7 +3,7 @@ mod common;
 use std::hint::black_box;
 use std::time::Duration;
 
-use butterfly_fft::core::kernel::ButterflyKernels;
+use butterfly_fft::kernel::ButterflyKernels;
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use fgf::field::Elem;
 use fgf::{Gf8B, Gf16};

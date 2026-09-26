@@ -14,7 +14,7 @@ const ROOT_LIMITS: AlekhnovichLimits =
     AlekhnovichLimits::new(1_000_000, 100_000, usize::MAX, usize::MAX, 128);
 
 fn gf8(value: u8) -> <Gf8B as Field>::Elem {
-    Gf8B::read(&[value])
+    Gf8B::decode(&[value])
 }
 
 fn candidate_fingerprint() -> String {

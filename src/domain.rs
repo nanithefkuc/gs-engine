@@ -3,10 +3,10 @@
 use alloc::vec::Vec;
 use core::fmt;
 
-use butterfly_fft::core::kernel::ButterflyKernels;
-use butterfly_fft::core::transform::TransformPlan;
+use butterfly_fft::basis::{BitBasis, OrderedBasis};
 use butterfly_fft::error::PlanError;
-use butterfly_fft::shifted::ShiftedPlan;
+use butterfly_fft::kernel::ButterflyKernels;
+use butterfly_fft::transform::TransformPlan;
 
 use crate::ConfigError;
 
@@ -87,7 +87,7 @@ pub struct EvaluationDomain<F: ButterflyKernels> {
 enum DomainKind<F: ButterflyKernels> {
     Arbitrary,
     Additive(TransformPlan<F>),
-    Affine(ShiftedPlan<F>),
+    Affine(TransformPlan<F>),
 }
 
 impl<F: ButterflyKernels> EvaluationDomain<F> {
@@ -115,7 +115,13 @@ impl<F: ButterflyKernels> EvaluationDomain<F> {
 
     /// Construct a default bit-basis affine coset.
     pub fn affine_coset(size: usize, shift: F::Elem) -> Result<Self, DomainError> {
-        Self::from_shifted_plan(ShiftedPlan::<F>::new(size, shift)?)
+        let plan = if size.is_power_of_two() {
+            let basis = OrderedBasis::<F>::prefix(&BitBasis, size.trailing_zeros() as usize);
+            TransformPlan::<F>::with_shift(size, &basis, shift)?
+        } else {
+            return Err(PlanError::InvalidSize { size }.into());
+        };
+        Self::from_shifted_plan(plan)
     }
 
     /// Construct an affine coset from an explicit ordered basis prefix.
@@ -124,7 +130,7 @@ impl<F: ButterflyKernels> EvaluationDomain<F> {
         basis: &[F::Elem],
         shift: F::Elem,
     ) -> Result<Self, DomainError> {
-        Self::from_shifted_plan(ShiftedPlan::<F>::from_elements(size, basis, shift)?)
+        Self::from_shifted_plan(TransformPlan::<F>::with_shift(size, basis, shift)?)
     }
 
     /// Construct from an already prepared unshifted plan.
@@ -139,7 +145,7 @@ impl<F: ButterflyKernels> EvaluationDomain<F> {
     }
 
     /// Construct from an already prepared shifted plan.
-    pub fn from_shifted_plan(plan: ShiftedPlan<F>) -> Result<Self, DomainError> {
+    pub fn from_shifted_plan(plan: TransformPlan<F>) -> Result<Self, DomainError> {
         let mut points = Vec::new();
         reserve_exact::<F::Elem>(&mut points, plan.size(), "affine-domain points")?;
         points.extend((0..plan.size()).map(|index| plan.point_element(index)));
@@ -181,7 +187,7 @@ impl<F: ButterflyKernels> EvaluationDomain<F> {
         match &self.kind {
             DomainKind::Arbitrary => None,
             DomainKind::Additive(plan) => Some(plan),
-            DomainKind::Affine(plan) => Some(plan.plan()),
+            DomainKind::Affine(plan) => Some(plan),
         }
     }
 
@@ -189,7 +195,7 @@ impl<F: ButterflyKernels> EvaluationDomain<F> {
         &self,
         rows: &mut [u8],
         row_len: usize,
-    ) -> Result<(), butterfly_fft::error::TransformLengthError> {
+    ) -> Result<(), butterfly_fft::error::TransformError> {
         match &self.kind {
             DomainKind::Arbitrary => Ok(()),
             DomainKind::Additive(plan) => plan.forward_bytes(rows, row_len),
@@ -235,4 +241,45 @@ fn reserve_exact<T>(
             elements: additional,
             element_size: core::mem::size_of::<T>(),
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use alloc::vec;
+    use alloc::vec::Vec;
+    use fgf::Gf8B;
+    use fgf::field::Field;
+
+    use super::{EvaluationDomain, reserve_exact};
+    use crate::ConfigError;
+
+    fn gf8(value: u8) -> <Gf8B as Field>::Elem {
+        Gf8B::decode(&[value])
+    }
+
+    #[test]
+    fn reserve_exact_reports_unreservable_requests() {
+        let mut values: Vec<u8> = Vec::new();
+        assert!(matches!(
+            reserve_exact(&mut values, usize::MAX, "test buffer"),
+            Err(ConfigError::AllocationFailed { .. })
+        ));
+        reserve_exact(&mut values, 0, "test buffer").unwrap();
+    }
+
+    #[test]
+    fn forward_bytes_covers_arbitrary_and_affine_domains() {
+        let arbitrary = EvaluationDomain::<Gf8B>::arbitrary(vec![gf8(1), gf8(2)]).unwrap();
+        let mut rows = vec![0u8; 2 * Gf8B::BYTES];
+        arbitrary.forward_bytes(&mut rows, Gf8B::BYTES).unwrap();
+
+        let coset = EvaluationDomain::<Gf8B>::affine_coset(8, gf8(0x80)).unwrap();
+        let row_len = 2 * Gf8B::BYTES;
+        let mut packed = vec![0u8; coset.len() * row_len];
+        coset.forward_bytes(&mut packed, row_len).unwrap();
+
+        let subspace = EvaluationDomain::<Gf8B>::additive_subspace(8).unwrap();
+        let mut packed = vec![0u8; subspace.len() * row_len];
+        subspace.forward_bytes(&mut packed, row_len).unwrap();
+    }
 }

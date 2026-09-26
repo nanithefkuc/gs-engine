@@ -657,3 +657,142 @@ impl<F: FieldKernels> FastKnhScratch<F> {
             + self.weighted_degrees.capacity() * core::mem::size_of::<usize>()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use alloc::vec::Vec;
+    use fgf::Gf8B;
+    use fgf::field::{Elem, Field};
+
+    use super::{
+        apply_transform, build_product_tree, init_identity_basis, interpolate_point,
+        materialize_bivariate, multiply_transforms, range_vanishing, reduce_basis_mod,
+        vanishing_power,
+    };
+    use crate::{GsParameters, ParameterLimits};
+    use poly_ring::{BivariatePolynomial, Polynomial};
+
+    fn gf8(value: u8) -> <Gf8B as Field>::Elem {
+        Gf8B::decode(&[value])
+    }
+
+    const LIMITS: ParameterLimits = ParameterLimits::new(8, 16, usize::MAX, usize::MAX);
+
+    #[test]
+    fn empty_product_tree_builds_nothing() {
+        let mut tree: Vec<Polynomial<Gf8B>> = Vec::new();
+        build_product_tree::<Gf8B>(&[], 2, &mut tree).unwrap();
+        assert!(tree.is_empty());
+    }
+
+    #[test]
+    fn range_vanishing_matches_direct_products() {
+        let points: Vec<_> = (1..=4u8).map(gf8).collect();
+        let mut tree: Vec<Polynomial<Gf8B>> = Vec::new();
+        build_product_tree::<Gf8B>(&points, 1, &mut tree).unwrap();
+        let size = 4;
+        // Empty and disjoint ranges are the multiplicative identity.
+        assert_eq!(
+            range_vanishing::<Gf8B>(&tree, size, 2, 2).unwrap(),
+            Polynomial::one().unwrap()
+        );
+        // A covered node returns the stored product directly.
+        let full = range_vanishing::<Gf8B>(&tree, size, 0, 4).unwrap();
+        let expected = points
+            .iter()
+            .map(|&point| vanishing_power::<Gf8B>(point, 1).unwrap())
+            .reduce(|left, right| left.multiply(&right).unwrap())
+            .unwrap();
+        assert_eq!(full, expected);
+        // A partial range splits across the tree and recombines identically.
+        let partial = range_vanishing::<Gf8B>(&tree, size, 1, 3).unwrap();
+        let direct = vanishing_power::<Gf8B>(points[1], 1)
+            .unwrap()
+            .multiply(&vanishing_power::<Gf8B>(points[2], 1).unwrap())
+            .unwrap();
+        assert_eq!(partial, direct);
+    }
+
+    #[test]
+    fn single_point_transform_satisfies_its_lower_set() {
+        let parameters = GsParameters::new::<Gf8B>(7, 2, 2, 1, 2, 4, LIMITS).unwrap();
+        let points: Vec<_> = (1..=7u8).map(gf8).collect();
+        let values: Vec<_> = points.iter().copied().map(|point| point.square()).collect();
+        let basis_count = parameters.y_degree() + 1;
+
+        let mut transform: Vec<Polynomial<Gf8B>> = Vec::new();
+        let mut basis: Vec<Polynomial<Gf8B>> = Vec::new();
+        let mut reduced: Vec<Polynomial<Gf8B>> = Vec::new();
+        let mut weighted_degrees = alloc::vec![0; basis_count];
+        for (index, degree) in weighted_degrees.iter_mut().enumerate() {
+            *degree = index * parameters.max_degree();
+        }
+        interpolate_point::<Gf8B>(
+            0,
+            &points,
+            &values,
+            parameters.multiplicity(),
+            basis_count,
+            &mut transform,
+            &mut basis,
+            &mut reduced,
+            &mut weighted_degrees,
+        )
+        .unwrap();
+        assert_eq!(transform.len(), basis_count * basis_count);
+
+        // The minimum-weight transformed row satisfies every Hasse constraint
+        // of the processed point.
+        init_identity_basis::<Gf8B>(basis_count, &mut basis).unwrap();
+        apply_transform::<Gf8B>(&transform, basis_count, &mut basis).unwrap();
+        let selected = weighted_degrees
+            .iter()
+            .enumerate()
+            .min_by_key(|(_, degree)| *degree)
+            .map(|(index, _)| index)
+            .unwrap();
+        let mut output = BivariatePolynomial::zero();
+        materialize_bivariate::<Gf8B>(selected, basis_count, &basis, &mut output).unwrap();
+        for total_order in 0..parameters.multiplicity() {
+            for y_order in 0..=total_order {
+                assert!(
+                    output
+                        .hasse_discrepancy(points[0], values[0], total_order - y_order, y_order)
+                        .is_zero()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn transform_products_cover_identity_shortcuts_and_multiplication() {
+        // Empty factors are identity transforms: the output is untouched.
+        let mut result: Vec<Polynomial<Gf8B>> = Vec::new();
+        multiply_transforms::<Gf8B>(&[], &[], 2, &mut result).unwrap();
+        assert!(result.is_empty());
+
+        // Identity times identity is identity.
+        let mut identity: Vec<Polynomial<Gf8B>> = Vec::new();
+        init_identity_basis::<Gf8B>(2, &mut identity).unwrap();
+        let mut product: Vec<Polynomial<Gf8B>> = Vec::new();
+        multiply_transforms::<Gf8B>(&identity, &identity, 2, &mut product).unwrap();
+        assert_eq!(product, identity);
+
+        // Either side empty is an identity: a nonempty left factor with an
+        // empty right factor leaves the output untouched as well.
+        let mut untouched: Vec<Polynomial<Gf8B>> = Vec::new();
+        multiply_transforms::<Gf8B>(&identity, &[], 2, &mut untouched).unwrap();
+        assert!(untouched.is_empty());
+    }
+
+    #[test]
+    fn trivial_moduli_leave_the_basis_untouched() {
+        let mut basis: Vec<Polynomial<Gf8B>> = Vec::new();
+        init_identity_basis::<Gf8B>(2, &mut basis).unwrap();
+        let before = basis.clone();
+        reduce_basis_mod::<Gf8B>(&mut basis, 2, &Polynomial::zero()).unwrap();
+        assert_eq!(basis, before);
+        reduce_basis_mod::<Gf8B>(&mut basis, 2, &Polynomial::one().unwrap()).unwrap();
+        assert_eq!(basis, before);
+    }
+}

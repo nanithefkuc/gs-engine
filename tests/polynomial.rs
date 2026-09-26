@@ -1,4 +1,4 @@
-use butterfly_fft::core::kernel::ButterflyKernels;
+use butterfly_fft::kernel::ButterflyKernels;
 use fgf::field::{Elem, Field};
 use fgf::kernel::backend_for;
 use fgf::{Gf8B, Gf16};
@@ -58,9 +58,9 @@ fn assert_univariate_identities<F: ButterflyKernels>() {
         );
     }
 
-    assert_eq!(product.exact_divide(&p).unwrap(), q);
-    assert_eq!(product.exact_divide(&q).unwrap(), p);
-    assert_eq!(p.exact_divide(&q), Err(PolynomialError::NonExactDivision));
+    assert_eq!(product.divide_exact(&p).unwrap(), q);
+    assert_eq!(product.divide_exact(&q).unwrap(), p);
+    assert_eq!(p.divide_exact(&q), Err(PolynomialError::NonExactDivision));
     assert_eq!(
         p.div_rem(&Polynomial::zero()),
         Err(PolynomialError::DivisionByZero)

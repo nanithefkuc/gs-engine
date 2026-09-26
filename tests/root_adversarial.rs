@@ -9,7 +9,7 @@
 //! same complete root set, every output must satisfy `Q(X,f(X)) == 0`, and the
 //! candidate count must respect `deg_Y Q`.
 
-use butterfly_fft::core::kernel::ButterflyKernels;
+use butterfly_fft::kernel::ButterflyKernels;
 use fgf::kernel::FieldKernels;
 use fgf::{Gf8B, Gf16};
 use poly_ring::{
@@ -24,7 +24,7 @@ const FORCE_ALEKHNOVICH: AlekhnovichLimits =
         .with_roth_ruckenstein_crossover(0);
 
 fn element<F: FieldKernels>(value: u64) -> F::Elem {
-    F::read(&value.to_le_bytes()[..F::BYTES])
+    F::decode(&value.to_le_bytes()[..F::BYTES])
 }
 
 /// Build `Q(X,Y) = prod_i (Y - f_i(X))` from the given roots.

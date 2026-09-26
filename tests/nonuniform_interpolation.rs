@@ -27,11 +27,11 @@ use poly_ring::{BivariatePolynomial, Polynomial};
 const PARAMETER_LIMITS: ParameterLimits = ParameterLimits::new(8, 16, usize::MAX, usize::MAX);
 
 fn gf8(value: u8) -> <Gf8B as Field>::Elem {
-    Gf8B::read(&[value])
+    Gf8B::decode(&[value])
 }
 
 fn gf16(value: u16) -> <Gf16 as Field>::Elem {
-    Gf16::read(&value.to_le_bytes())
+    Gf16::decode(&value.to_le_bytes())
 }
 
 fn assert_nonuniform_hasse_gf8(

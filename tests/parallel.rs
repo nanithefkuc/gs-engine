@@ -14,7 +14,7 @@ use gs_engine::{DecodeScratch, EvaluationDomain, GsParameters, GsPlan, Parameter
 use poly_ring::{AlekhnovichLimits, Polynomial};
 
 fn gf16(value: u16) -> <Gf16 as Field>::Elem {
-    Gf16::read(&value.to_le_bytes())
+    Gf16::decode(&value.to_le_bytes())
 }
 
 /// The immutable plan and its caller-owned scratch are thread-shareable, so one

@@ -14,12 +14,12 @@ use poly_ring::{BivariatePolynomial, Polynomial};
 const PARAMETER_LIMITS: ParameterLimits = ParameterLimits::new(8, 16, usize::MAX, usize::MAX);
 
 fn gf16(value: u16) -> <Gf16 as Field>::Elem {
-    Gf16::read(&value.to_le_bytes())
+    Gf16::decode(&value.to_le_bytes())
 }
 
 #[cfg(feature = "internals")]
 fn gf8(value: u8) -> <Gf8B as Field>::Elem {
-    Gf8B::read(&[value])
+    Gf8B::decode(&[value])
 }
 
 fn assert_hasse_constraints<F: fgf::kernel::FieldKernels>(
@@ -214,6 +214,30 @@ fn koetter_interpolation_recovers_the_guaranteed_root() {
     assert!(module.has_root(&message).unwrap());
     assert_hasse_constraints(parameters, &points, &received, &interpolation);
     assert_hasse_constraints(parameters, &points, &received, &module);
+}
+
+#[test]
+fn high_multiplicity_narrow_y_interpolation_stays_constrained() {
+    // Multiplicity above the Y-row count drives Hasse orders past the stored
+    // rows, exercising the out-of-range discrepancy guard on every backend.
+    let parameters = GsParameters::new::<Gf16>(64, 0, 0, 4, 2, 255, PARAMETER_LIMITS).unwrap();
+    let points: Vec<_> = (0..64).map(gf16).collect();
+    let values: Vec<_> = points
+        .iter()
+        .copied()
+        .map(|point| point.square().add(gf16(3)))
+        .collect();
+
+    let koetter = interpolate_koetter::<Gf16>(parameters, &points, &values).unwrap();
+    assert_hasse_constraints(parameters, &points, &values, &koetter);
+    // The module slab capacity formula needs `y_degree >= multiplicity` for
+    // its high-row bound, so the same tuple is rejected there geometrically.
+    assert!(matches!(
+        interpolate_module::<Gf16>(parameters, &points, &values),
+        Err(gs_engine::InterpolationError::Config(
+            gs_engine::ConfigError::GeometryOverflow { .. }
+        ))
+    ));
 }
 
 #[test]

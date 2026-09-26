@@ -3,11 +3,11 @@ mod common;
 use std::hint::black_box;
 use std::time::Duration;
 
-use butterfly_fft::core::kernel::ButterflyKernels;
+use butterfly_fft::kernel::ButterflyKernels;
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use fgf::field::Elem;
 use fgf::{Gf8B, Gf16};
-use poly_ring::{PolynomialProductScratch, ProductStrategy, multiply_batch_truncated};
+use poly_ring::{PolynomialProductScratch, ProductStrategy, multiply_batch_truncated_into};
 
 use common::{backend_name, generated_polynomial, measure_allocations, report_allocations};
 
@@ -144,12 +144,12 @@ fn run_field<F: ButterflyKernels>(
             let ((scratch, output), allocations) = measure_allocations(|| {
                 let mut scratch = PolynomialProductScratch::new();
                 let mut output = Vec::new();
-                multiply_batch_truncated(
+                multiply_batch_truncated_into(
+                    &mut output,
                     &pairs,
                     case.precision,
                     strategy,
                     &mut scratch,
-                    &mut output,
                 )
                 .unwrap();
                 (scratch, output)
@@ -162,18 +162,24 @@ fn run_field<F: ButterflyKernels>(
 
             let mut scratch = PolynomialProductScratch::new();
             let mut output = Vec::new();
-            multiply_batch_truncated(&pairs, case.precision, strategy, &mut scratch, &mut output)
-                .unwrap();
+            multiply_batch_truncated_into(
+                &mut output,
+                &pairs,
+                case.precision,
+                strategy,
+                &mut scratch,
+            )
+            .unwrap();
             group.bench_function(
                 BenchmarkId::new(name, format!("{geometry}/prepared-true")),
                 |bencher| {
                     bencher.iter(|| {
-                        multiply_batch_truncated(
+                        multiply_batch_truncated_into(
+                            &mut output,
                             black_box(&pairs),
                             case.precision,
                             strategy,
                             &mut scratch,
-                            &mut output,
                         )
                         .unwrap();
                         black_box(&output);

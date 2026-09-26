@@ -1,4 +1,4 @@
-use butterfly_fft::core::kernel::ButterflyKernels;
+use butterfly_fft::kernel::ButterflyKernels;
 use fgf::field::Field;
 use fgf::{Gf8B, Gf16};
 use gs_engine::{DecodeScratch, EvaluationDomain, GsParameters, GsPlan, ParameterLimits};
@@ -87,7 +87,7 @@ fn decode_element<F: Field>(encoded: &str) -> F::Elem {
             u8::from_str_radix(pair, 16).unwrap()
         })
         .collect();
-    F::read(&bytes)
+    F::decode(&bytes)
 }
 
 fn decode_elements<F: Field>(encoded: &str) -> Vec<F::Elem> {

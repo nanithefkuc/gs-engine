@@ -480,12 +480,12 @@ impl<F: FieldKernels> DenseBasisPolynomial<F> {
 
     fn read(&self, y_degree: usize, x_degree: usize) -> F::Elem {
         let start = self.row_start(y_degree) + x_degree * F::BYTES;
-        F::read(&self.coefficients[start..start + F::BYTES])
+        F::decode(&self.coefficients[start..start + F::BYTES])
     }
 
     fn write(&mut self, y_degree: usize, x_degree: usize, value: F::Elem) {
         let start = self.row_start(y_degree) + x_degree * F::BYTES;
-        F::write(&mut self.coefficients[start..start + F::BYTES], value);
+        F::encode(&mut self.coefficients[start..start + F::BYTES], value);
     }
 
     fn row_start(&self, y_degree: usize) -> usize {
@@ -617,8 +617,8 @@ fn scale_row<F: FieldKernels>(row: &mut [u8], scale: F::Elem, prepared: &Coeff<F
         ops::mul_assign_with::<F>(row, prepared);
     } else {
         for coefficient in row.chunks_exact_mut(F::BYTES) {
-            let value = F::read(coefficient).mul(scale);
-            F::write(coefficient, value);
+            let value = F::decode(coefficient).mul(scale);
+            F::encode(coefficient, value);
         }
     }
 }
@@ -636,8 +636,8 @@ fn axpy_row<F: FieldKernels>(
             .chunks_exact_mut(F::BYTES)
             .zip(source.chunks_exact(F::BYTES))
         {
-            let value = F::read(output).add(scale.mul(F::read(input)));
-            F::write(output, value);
+            let value = F::decode(output).add(scale.mul(F::decode(input)));
+            F::encode(output, value);
         }
     }
 }
@@ -655,7 +655,35 @@ fn scale_into_row<F: FieldKernels>(
             .chunks_exact_mut(F::BYTES)
             .zip(source.chunks_exact(F::BYTES))
         {
-            F::write(output, scale.mul(F::read(input)));
+            F::encode(output, scale.mul(F::decode(input)));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use alloc::vec::Vec;
+
+    use super::ensure_len;
+    use crate::ConfigError;
+
+    #[test]
+    fn ensure_len_reports_unreservable_requests() {
+        let mut values: Vec<u8> = Vec::new();
+        assert!(matches!(
+            ensure_len(&mut values, usize::MAX, "test buffer"),
+            Err(ConfigError::AllocationFailed { .. })
+        ));
+        ensure_len(&mut values, 4, "test buffer").unwrap();
+        assert_eq!(values, alloc::vec![0; 4]);
+        ensure_len(&mut values, 2, "test buffer").unwrap();
+        assert_eq!(values.len(), 4);
+    }
+
+    #[test]
+    fn ensure_len_grows_exactly_to_the_request() {
+        let mut values = alloc::vec![7u8, 8, 9];
+        ensure_len(&mut values, 5, "test buffer").unwrap();
+        assert_eq!(values, alloc::vec![7, 8, 9, 0, 0]);
     }
 }

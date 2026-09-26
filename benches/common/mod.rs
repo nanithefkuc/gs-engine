@@ -6,7 +6,7 @@ use std::hint::black_box;
 use std::io::Write;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use butterfly_fft::core::kernel::ButterflyKernels;
+use butterfly_fft::kernel::ButterflyKernels;
 use fgf::field::{Elem, Field};
 use fgf::kernel::backend_for;
 use gs_engine::{DecodeScratch, EvaluationDomain, GsParameters, GsPlan, ParameterLimits};
@@ -150,7 +150,7 @@ pub fn report_allocations(id: &str, stats: AllocationStats) {
 }
 
 pub fn element<F: Field>(value: u64) -> F::Elem {
-    F::read(&value.to_le_bytes()[..F::BYTES])
+    F::decode(&value.to_le_bytes()[..F::BYTES])
 }
 
 pub fn polynomial<F: ButterflyKernels>(coefficients: &[F::Elem]) -> Polynomial<F> {
@@ -163,7 +163,7 @@ pub fn generated_polynomial<F: ButterflyKernels>(count: usize, mut state: u64) -
             state = state
                 .wrapping_mul(6_364_136_223_846_793_005)
                 .wrapping_add(1_442_695_040_888_963_407);
-            F::read(&state.to_le_bytes()[..F::BYTES])
+            F::decode(&state.to_le_bytes()[..F::BYTES])
         })
         .collect();
     polynomial::<F>(&coefficients)

@@ -12,7 +12,7 @@ crate is `no_std` with `alloc` when default features are disabled.
 
 ## Usage
 
-The MSRV is Rust 1.89.
+The MSRV is Rust 1.93.
 
 `gs-engine` is distributed through git only; it is not published to [crates.io](https://crates.io).
 
@@ -42,7 +42,7 @@ gs-engine = { git = "https://github.com/nanithefkuc/gs-engine", default-features
 
 The production decoder is validated for the binary extension fields `fgf::Gf8`
 and `fgf::Gf16`. Generic APIs require the corresponding `fgf::FieldKernels` or
-`butterfly_fft::core::kernel::ButterflyKernels` implementation. Root splitting
+`butterfly_fft::kernel::ButterflyKernels` implementation. Root splitting
 rejects fields whose order is not a power of two or whose stable element
 representation exceeds 16 bytes; it never falls back to scanning the full field.
 
@@ -131,7 +131,7 @@ in order regardless of the thread schedule.
 
 ## Building
 
-`gs-engine` builds on stable Rust (edition 2024, MSRV 1.89) with no extra
+`gs-engine` builds on stable Rust (edition 2024, MSRV 1.93) with no extra
 tooling or target-feature flags — SIMD kernels are selected at runtime:
 
 ```sh

@@ -11,7 +11,7 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
-use butterfly_fft::core::kernel::ButterflyKernels;
+use butterfly_fft::kernel::ButterflyKernels;
 use fgf::field::{Elem, Field};
 use fgf::kernel::FieldKernels;
 
@@ -24,12 +24,12 @@ const ROOT_LIMITS: AlekhnovichLimits =
 const PARAMETER_LIMITS: ParameterLimits = ParameterLimits::new(16, 32, usize::MAX, usize::MAX);
 
 fn element<F: Field>(value: u64) -> F::Elem {
-    F::read(&value.to_le_bytes()[..F::BYTES])
+    F::decode(&value.to_le_bytes()[..F::BYTES])
 }
 
 fn encode_element<F: Field>(value: F::Elem) -> String {
     let mut bytes = vec![0_u8; F::BYTES];
-    F::write(&mut bytes, value);
+    F::encode(&mut bytes, value);
     let mut encoded = String::with_capacity(F::BYTES * 2);
     for byte in bytes {
         write!(&mut encoded, "{byte:02x}").unwrap();

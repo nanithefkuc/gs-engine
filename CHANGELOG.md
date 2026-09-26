@@ -106,6 +106,20 @@ releases follow [Semantic Versioning](https://semver.org/).
   diagnostics.
 
 ### Changed
+- **Breaking:** polynomial-module reduction now comes from `polymat` instead
+  of `gfm`, and `gfm` is no longer a dependency. `InterpolationError::Reduction`
+  carries `polymat::ReduceError`; a caller matching that payload imports the
+  variant from `polymat`. Module interpolation, its shifts, slab storage, row
+  selection, and every decode result are unchanged, and both frozen candidate
+  sets still match byte for byte.
+- The field, transform, and ring dependencies resolve the releases the whole
+  closure resolves: `fgf` from the registry at `=1.2.1`, `butterfly-fft`
+  at `=1.0.2`, `poly-ring` at its 1.0 release revision. MSRV is 1.93, the
+  floor that field release requires. Coset domains take the transform
+  crate's merged `TransformPlan::with_shift`, and length failures surface
+  its non-exhaustive `TransformError`. Batch products and exact division
+  take the ring's destination-first `multiply_batch_truncated_into` and
+  `divide_exact` spellings.
 - Root extraction was refined for factor-heavy inputs. The Alekhnovich
   divide-and-conquer leaf now factors the base field through a pooled
   `FieldRootScratch` instead of allocating a fresh factorization workspace per

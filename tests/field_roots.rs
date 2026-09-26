@@ -4,11 +4,11 @@ use fgf::{Gf8B, Gf16};
 use poly_ring::{BaseFieldRoots, Polynomial, base_field_roots};
 
 fn gf8(value: u8) -> <Gf8B as Field>::Elem {
-    Gf8B::read(&[value])
+    Gf8B::decode(&[value])
 }
 
 fn gf16(value: u16) -> <Gf16 as Field>::Elem {
-    Gf16::read(&value.to_le_bytes())
+    Gf16::decode(&value.to_le_bytes())
 }
 
 fn linear<F: FieldKernels>(root: F::Elem) -> Polynomial<F> {
