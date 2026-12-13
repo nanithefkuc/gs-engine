@@ -5,8 +5,6 @@
 //! candidates outnumber points, and the forced-strategy guards that require a
 //! transform domain.
 
-#![cfg(feature = "internals")]
-
 use butterfly_fft::kernel::ButterflyKernels;
 use fgf::field::Field;
 use fgf::{Gf8B, Gf16};

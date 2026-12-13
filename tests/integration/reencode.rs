@@ -1,5 +1,3 @@
-#![cfg(feature = "std")]
-
 //! Re-encoding decodes identically to the direct module path.
 //!
 //! The factor-reduced re-encoding path and the direct interpolation path must

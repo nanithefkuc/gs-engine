@@ -50,19 +50,7 @@ required-features = ["parallel"]
 harness = false
 
 [[test]]
-name = "scoring_extra"
-required-features = ["internals"]
-
-[[test]]
-name = "reference_edges"
-required-features = ["internals"]
-
-[[test]]
-name = "fast_knh_extra"
-required-features = ["internals"]
-
-[[test]]
-name = "scratch_internals"
+name = "internals"
 required-features = ["internals"]
 
 [[test]]
@@ -84,3 +72,8 @@ rayon = { version = "1", optional = true }
 [dev-dependencies]
 # Default features pull in plotters + rayon, which this harness does not use.
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+
+[profile.test]
+opt-level = 1
+lto = "off"
+debug = "line-tables-only"

@@ -4,10 +4,6 @@
 //! failures before solving; these tests pin each failure variant with an
 //! observable error rather than implementation wiring.
 
-#![cfg(feature = "internals")]
-
-extern crate alloc;
-
 use fgf::field::Field;
 use fgf::{Gf8B, Gf16};
 use gs_engine::{

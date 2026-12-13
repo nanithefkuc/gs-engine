@@ -1,5 +1,3 @@
-#![cfg(feature = "std")]
-
 //! Adversarial root-extraction fixtures.
 //!
 //! List-rich polynomials (many distinct bounded roots) and no-root polynomials

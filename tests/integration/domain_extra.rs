@@ -9,8 +9,6 @@ use fgf::Gf8B;
 use fgf::field::Field;
 use gs_engine::{DecodeScratch, DomainError, EvaluationBackend, EvaluationDomain};
 
-extern crate alloc;
-
 fn gf8(value: u8) -> <Gf8B as Field>::Elem {
     Gf8B::decode(&[value])
 }

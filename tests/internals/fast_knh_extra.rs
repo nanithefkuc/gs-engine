@@ -4,8 +4,6 @@
 //! as Koetter on shared uniform problems; these tests pin that differential
 //! property plus the scratch lifecycle (default, reuse, capacity).
 
-#![cfg(feature = "internals")]
-
 use fgf::Gf8B;
 use fgf::field::{Elem, Field};
 use gs_engine::{

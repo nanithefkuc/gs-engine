@@ -12,8 +12,6 @@
 //! - the existing Kötter and module backends remain differential oracles for
 //!   the uniform problem.
 
-#![cfg(feature = "internals")]
-
 use fgf::Gf8B;
 use fgf::Gf16;
 use fgf::field::{Elem, Field};
