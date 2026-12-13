@@ -151,7 +151,7 @@ fn validate<F: ButterflyKernels>(fixture: &Fixture<'_>, field: &str, definition:
 #[test]
 fn canonical_gf8_candidate_set_is_frozen() {
     let fixture = parse_fixture(include_str!(
-        "../external-bench/fixtures/gf8-additive-4-1-radius-2.gsf"
+        "../../external-bench/fixtures/gf8-additive-4-1-radius-2.gsf"
     ));
     validate::<Gf8B>(
         &fixture,
@@ -163,7 +163,7 @@ fn canonical_gf8_candidate_set_is_frozen() {
 #[test]
 fn canonical_gf16_candidate_set_is_frozen() {
     let fixture = parse_fixture(include_str!(
-        "../external-bench/fixtures/gf16-arbitrary-15-5-radius-6.gsf"
+        "../../external-bench/fixtures/gf16-arbitrary-15-5-radius-6.gsf"
     ));
     validate::<Gf16>(
         &fixture,

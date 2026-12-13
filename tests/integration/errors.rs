@@ -14,8 +14,6 @@ fn renders(error: &impl core::fmt::Display) -> alloc::string::String {
     error.to_string()
 }
 
-extern crate alloc;
-
 #[test]
 fn config_error_messages_name_the_failing_parameter() {
     let cases: &[(ConfigError, &str)] = &[

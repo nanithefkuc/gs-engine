@@ -3,8 +3,6 @@
 //! A warmed decode retains interpolation, root, and module storage; these
 //! tests pin the capacity inspectors benches use to size that storage.
 
-#![cfg(feature = "internals")]
-
 use fgf::field::Field;
 use fgf::{Gf8B, Gf16, Gf32};
 use gs_engine::{DecodeScratch, EvaluationDomain, GsParameters, GsPlan, ParameterLimits};

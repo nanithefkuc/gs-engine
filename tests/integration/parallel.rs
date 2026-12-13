@@ -1,5 +1,3 @@
-#![cfg(feature = "parallel")]
-
 //! Shared-plan and batch decoding contracts.
 //!
 //! A single immutable [`GsPlan`] drives many independent [`DecodeScratch`]
