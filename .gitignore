@@ -6,3 +6,5 @@
 /external-bench/percyxx/percyxx-gs
 /external-bench/lambdaworks/lambdaworks-gs
 .lucid/
+.sheaf/
+bench-records/

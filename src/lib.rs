@@ -1,68 +1,34 @@
-//! Reusable Guruswami–Sudan list-decoding engine.
+//! Generic-field genus-zero algebraic interpolation list-decoding engine.
 //!
-//! `gs-engine` uses [`fgf`] for finite-field arithmetic and [`butterfly_fft`]
-//! for additive transforms. Checked geometry helpers reject unrepresentable or
-//! unallocatable decoder layouts before arithmetic begins.
+//! `gs-engine` composes `fgf`, `poly-ring`, `polymat`, `butterfly-fft`, and
+//! `softmetric` to execute Guruswami–Sudan (GS) hard-decision decoding,
+//! Kötter–Vardy (KV) soft-decision decoding, and arbitrary nonuniform
+//! multiplicity bivariate interpolation over any [`fgf::FieldBuffer`] finite
+//! field in `#![no_std]` plus `alloc` without `unsafe` code.
 
-#![cfg_attr(not(feature = "std"), no_std)]
+#![no_std]
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
-#![allow(
-    // `as_chunks::<F::BYTES>()` needs a const generic depending on a
-    // generic parameter, which stable Rust rejects; the iterator form is
-    // the only spelling that compiles for every field width.
-    clippy::chunks_exact_to_as_chunks
-)]
+#![warn(missing_docs, missing_debug_implementations)]
+#![warn(clippy::pedantic)]
+#![cfg_attr(docsrs, feature(doc_cfg))]
 
 extern crate alloc;
+#[cfg(feature = "std")]
+extern crate std;
 
-pub mod cost;
-mod decoder;
-pub mod domain;
-mod error;
+mod batch;
+mod cost;
+mod domain;
 mod evaluate;
-pub mod geometry;
+mod geometry;
+mod roots;
+
+pub mod error;
+pub mod gs;
+#[cfg(feature = "internals")]
+#[cfg_attr(docsrs, doc(cfg(feature = "internals")))]
+pub mod internals;
 pub mod interpolation;
-mod parallel;
+pub mod kv;
+pub mod list;
 pub mod params;
-mod scratch;
-
-pub use cost::{
-    BackendClass, DomainClass, InterpolationBackend, InterpolationCostKey, ProductBackend,
-    ProductCostKey, REENCODE_MIN_CODE_LENGTH, REENCODE_RATE_DENOMINATOR, REENCODE_RATE_NUMERATOR,
-    ReencodeCostKey, RootBackend, RootCostKey, ScoringBackend, ScoringCostKey,
-    select_interpolation, select_product, select_reencode, select_root, select_scoring,
-};
-pub use decoder::{DecodeError, GsPlan};
-pub use domain::{DomainError, EvaluationBackend, EvaluationDomain};
-pub use error::ConfigError;
-pub use evaluate::{
-    BUTTERFLY_FFT_BATCH2_SCORING_CROSSOVER, BUTTERFLY_FFT_BATCH4_SCORING_CROSSOVER,
-    BUTTERFLY_FFT_BATCH8_SCORING_CROSSOVER, BUTTERFLY_FFT_BATCH16_SCORING_CROSSOVER,
-    BUTTERFLY_FFT_SINGLE_SCORING_CROSSOVER,
-};
-#[cfg(feature = "internals")]
-pub use evaluate::{ScoringStrategy, score_candidates_with_strategy};
-#[cfg(feature = "internals")]
-pub use interpolation::{
-    FastKnhScratch, InterpolationConstraint, InterpolationMonomial, InterpolationProblem,
-    MultiplicityPoint, ReferenceInterpolationLimits, interpolate_fast_knh,
-    interpolate_fast_knh_into, interpolate_reference, interpolate_reference_nonuniform,
-    reference_constraints, reference_monomials,
-};
-pub use interpolation::{
-    InterpolationError, InterpolationPlan, KoetterScratch, MODULE_INTERPOLATION_CROSSOVER,
-    ModuleScratch, interpolate_koetter, interpolate_koetter_into, interpolate_koetter_with_scratch,
-    interpolate_module, interpolate_module_into,
-};
-pub use params::{GsParameters, ParameterLimits, ResourceEstimate};
-pub use scratch::DecodeScratch;
-
-#[doc(hidden)]
-pub use parallel::ParallelElem;
-#[doc(hidden)]
-pub use parallel::ParallelField;
-#[cfg(feature = "parallel")]
-pub use parallel::{
-    PARALLEL_BATCH_CROSSOVER, PARALLEL_ROOT_FAMILY_CROSSOVER, PARALLEL_SCORING_CROSSOVER,
-};

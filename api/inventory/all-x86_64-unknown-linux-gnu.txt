@@ -1,0 +1,730 @@
+pub mod gs_engine
+pub mod gs_engine::error
+#[non_exhaustive] pub enum gs_engine::error::Error
+pub gs_engine::error::Error::DuplicateSymbol
+pub gs_engine::error::Error::DuplicateSymbol::coordinate: usize
+pub gs_engine::error::Error::GeometryOverflow
+pub gs_engine::error::Error::GeometryOverflow::resource: &'static str
+pub gs_engine::error::Error::ImpossibleRow
+pub gs_engine::error::Error::ImpossibleRow::coordinate: usize
+pub gs_engine::error::Error::InsufficientAgreement
+pub gs_engine::error::Error::InsufficientAgreement::agreement_score: usize
+pub gs_engine::error::Error::InsufficientAgreement::weighted_degree: usize
+pub gs_engine::error::Error::InsufficientInterpolationSpace
+pub gs_engine::error::Error::InsufficientInterpolationSpace::constraints: usize
+pub gs_engine::error::Error::InsufficientInterpolationSpace::monomials: usize
+pub gs_engine::error::Error::InsufficientSupport
+pub gs_engine::error::Error::InsufficientSupport::active: usize
+pub gs_engine::error::Error::InsufficientSupport::dimension: usize
+pub gs_engine::error::Error::InvalidReliability
+pub gs_engine::error::Error::InvalidReliability::coordinate: usize
+pub gs_engine::error::Error::NoFeasibleParameters
+pub gs_engine::error::Error::NoFeasibleParameters::active: usize
+pub gs_engine::error::Error::NoFeasibleParameters::dimension: usize
+pub gs_engine::error::Error::NoFeasibleParameters::radius: usize
+pub gs_engine::error::Error::NoInformation
+pub gs_engine::error::Error::ReserveFailed
+pub gs_engine::error::Error::ReserveFailed::bytes: usize
+pub gs_engine::error::Error::ResourceLimit
+pub gs_engine::error::Error::ResourceLimit::limit: usize
+pub gs_engine::error::Error::ResourceLimit::required: usize
+pub gs_engine::error::Error::ResourceLimit::resource: &'static str
+pub gs_engine::error::Error::UnsatisfiedAssignmentBudget
+pub gs_engine::error::Error::UnsatisfiedAssignmentBudget::assigned: usize
+pub gs_engine::error::Error::UnsatisfiedAssignmentBudget::requested: usize
+impl core::clone::Clone for gs_engine::error::Error
+pub fn gs_engine::error::Error::clone(&self) -> Self
+impl core::cmp::Eq for gs_engine::error::Error
+pub fn gs_engine::error::Error::assert_fields_are_eq(&self)
+impl core::cmp::PartialEq for gs_engine::error::Error
+pub fn gs_engine::error::Error::eq(&self, &Self) -> bool
+impl core::convert::From<poly_ring::error::AllocationError> for gs_engine::error::Error
+pub fn gs_engine::error::Error::from(poly_ring::error::AllocationError) -> Self
+impl core::convert::From<poly_ring::error::ArbitraryDomainError> for gs_engine::error::Error
+pub fn gs_engine::error::Error::from(poly_ring::error::ArbitraryDomainError) -> Self
+impl core::convert::From<poly_ring::error::RemainderError> for gs_engine::error::Error
+pub fn gs_engine::error::Error::from(poly_ring::error::RemainderError) -> Self
+impl core::error::Error for gs_engine::error::Error
+impl core::fmt::Debug for gs_engine::error::Error
+pub fn gs_engine::error::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gs_engine::error::Error
+pub fn gs_engine::error::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for gs_engine::error::Error
+impl core::marker::Freeze for gs_engine::error::Error
+impl core::marker::Send for gs_engine::error::Error
+impl core::marker::Sync for gs_engine::error::Error
+impl core::marker::Unpin for gs_engine::error::Error
+impl core::marker::UnsafeUnpin for gs_engine::error::Error
+impl core::panic::unwind_safe::RefUnwindSafe for gs_engine::error::Error
+impl core::panic::unwind_safe::UnwindSafe for gs_engine::error::Error
+pub mod gs_engine::gs
+#[non_exhaustive] pub enum gs_engine::gs::CandidateOrder
+pub gs_engine::gs::CandidateOrder::Canonical
+pub gs_engine::gs::CandidateOrder::Distance
+impl core::clone::Clone for gs_engine::gs::CandidateOrder
+pub fn gs_engine::gs::CandidateOrder::clone(&self) -> Self
+impl core::clone::TrivialClone for gs_engine::gs::CandidateOrder
+impl core::cmp::Eq for gs_engine::gs::CandidateOrder
+impl core::cmp::PartialEq for gs_engine::gs::CandidateOrder
+pub fn gs_engine::gs::CandidateOrder::eq(&self, &Self) -> bool
+impl core::default::Default for gs_engine::gs::CandidateOrder
+pub fn gs_engine::gs::CandidateOrder::default() -> Self
+impl core::fmt::Debug for gs_engine::gs::CandidateOrder
+pub fn gs_engine::gs::CandidateOrder::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gs_engine::gs::CandidateOrder
+impl core::marker::StructuralPartialEq for gs_engine::gs::CandidateOrder
+impl core::marker::Freeze for gs_engine::gs::CandidateOrder
+impl core::marker::Send for gs_engine::gs::CandidateOrder
+impl core::marker::Sync for gs_engine::gs::CandidateOrder
+impl core::marker::Unpin for gs_engine::gs::CandidateOrder
+impl core::marker::UnsafeUnpin for gs_engine::gs::CandidateOrder
+impl core::panic::unwind_safe::RefUnwindSafe for gs_engine::gs::CandidateOrder
+impl core::panic::unwind_safe::UnwindSafe for gs_engine::gs::CandidateOrder
+#[non_exhaustive] pub enum gs_engine::gs::Selection
+pub gs_engine::gs::Selection::AllRoots
+pub gs_engine::gs::Selection::WithinRadius
+impl core::clone::Clone for gs_engine::gs::Selection
+pub fn gs_engine::gs::Selection::clone(&self) -> Self
+impl core::clone::TrivialClone for gs_engine::gs::Selection
+impl core::cmp::Eq for gs_engine::gs::Selection
+impl core::cmp::PartialEq for gs_engine::gs::Selection
+pub fn gs_engine::gs::Selection::eq(&self, &Self) -> bool
+impl core::default::Default for gs_engine::gs::Selection
+pub fn gs_engine::gs::Selection::default() -> Self
+impl core::fmt::Debug for gs_engine::gs::Selection
+pub fn gs_engine::gs::Selection::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gs_engine::gs::Selection
+impl core::marker::StructuralPartialEq for gs_engine::gs::Selection
+impl core::marker::Freeze for gs_engine::gs::Selection
+impl core::marker::Send for gs_engine::gs::Selection
+impl core::marker::Sync for gs_engine::gs::Selection
+impl core::marker::Unpin for gs_engine::gs::Selection
+impl core::marker::UnsafeUnpin for gs_engine::gs::Selection
+impl core::panic::unwind_safe::RefUnwindSafe for gs_engine::gs::Selection
+impl core::panic::unwind_safe::UnwindSafe for gs_engine::gs::Selection
+pub struct gs_engine::gs::Decoder<F: fgf::field::FieldBuffer>
+impl<F: fgf::field::FieldBuffer> gs_engine::gs::Decoder<F>
+pub fn gs_engine::gs::Decoder<F>::candidate_list(&self) -> core::result::Result<gs_engine::list::CandidateList<F>, gs_engine::error::Error>
+pub fn gs_engine::gs::Decoder<F>::decode_batch_into(&self, &[&[fgf::field::Elem<F>]], &mut [gs_engine::gs::Workspace<F>], &mut [gs_engine::list::CandidateList<F>], &mut [core::result::Result<gs_engine::gs::Report, gs_engine::error::Error>])
+pub fn gs_engine::gs::Decoder<F>::decode_batch_par_into(&self, &[&[fgf::field::Elem<F>]], &mut [gs_engine::gs::Workspace<F>], &mut [gs_engine::list::CandidateList<F>], &mut [core::result::Result<gs_engine::gs::Report, gs_engine::error::Error>]) where F: core::marker::Send + core::marker::Sync
+pub fn gs_engine::gs::Decoder<F>::decode_erasures_into(&self, &[fgf::field::Elem<F>], &[usize], &mut gs_engine::gs::Workspace<F>, &mut gs_engine::list::CandidateList<F>) -> core::result::Result<gs_engine::gs::Report, gs_engine::error::Error>
+pub fn gs_engine::gs::Decoder<F>::decode_into(&self, &[fgf::field::Elem<F>], &mut gs_engine::gs::Workspace<F>, &mut gs_engine::list::CandidateList<F>) -> core::result::Result<gs_engine::gs::Report, gs_engine::error::Error>
+pub fn gs_engine::gs::Decoder<F>::new(poly_ring::eval::domain::EvaluationDomain<F>, gs_engine::params::GsParams, gs_engine::params::Limits) -> core::result::Result<Self, gs_engine::error::Error>
+pub fn gs_engine::gs::Decoder<F>::new_binary(poly_ring::eval::domain::EvaluationDomain<F>, gs_engine::params::GsParams, gs_engine::params::Limits) -> core::result::Result<Self, gs_engine::error::Error> where F: fgf::field::binary::BinaryField
+pub fn gs_engine::gs::Decoder<F>::new_ntt(butterfly_fft::ntt::plan::NttPlan<F>, fgf::field::Elem<F>, gs_engine::params::GsParams, gs_engine::params::Limits) -> core::result::Result<Self, gs_engine::error::Error>
+pub const fn gs_engine::gs::Decoder<F>::params(&self) -> gs_engine::params::GsParams
+pub fn gs_engine::gs::Decoder<F>::points(&self) -> &[fgf::field::Elem<F>]
+pub const fn gs_engine::gs::Decoder<F>::resources(&self) -> gs_engine::params::Resources
+pub const fn gs_engine::gs::Decoder<F>::with_candidate_order(self, gs_engine::gs::CandidateOrder) -> Self
+pub const fn gs_engine::gs::Decoder<F>::with_selection(self, gs_engine::gs::Selection) -> Self
+pub fn gs_engine::gs::Decoder<F>::workspace(&self) -> core::result::Result<gs_engine::gs::Workspace<F>, gs_engine::error::Error>
+impl<F: core::clone::Clone + fgf::field::FieldBuffer> core::clone::Clone for gs_engine::gs::Decoder<F>
+pub fn gs_engine::gs::Decoder<F>::clone(&self) -> Self
+impl<F: core::fmt::Debug + fgf::field::FieldBuffer> core::fmt::Debug for gs_engine::gs::Decoder<F>
+pub fn gs_engine::gs::Decoder<F>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<F> core::marker::Freeze for gs_engine::gs::Decoder<F> where PreparedGeometry<F>: core::marker::Freeze, RootConfig<F>: core::marker::Freeze, core::option::Option<PreparedUniformReencode<F>>: core::marker::Freeze
+impl<F> core::marker::Send for gs_engine::gs::Decoder<F> where PreparedGeometry<F>: core::marker::Send, RootConfig<F>: core::marker::Send, core::option::Option<PreparedUniformReencode<F>>: core::marker::Send
+impl<F> core::marker::Sync for gs_engine::gs::Decoder<F> where PreparedGeometry<F>: core::marker::Sync, RootConfig<F>: core::marker::Sync, core::option::Option<PreparedUniformReencode<F>>: core::marker::Sync
+impl<F> core::marker::Unpin for gs_engine::gs::Decoder<F> where PreparedGeometry<F>: core::marker::Unpin, RootConfig<F>: core::marker::Unpin, core::option::Option<PreparedUniformReencode<F>>: core::marker::Unpin
+impl<F> core::marker::UnsafeUnpin for gs_engine::gs::Decoder<F> where PreparedGeometry<F>: core::marker::UnsafeUnpin, RootConfig<F>: core::marker::UnsafeUnpin, core::option::Option<PreparedUniformReencode<F>>: core::marker::UnsafeUnpin
+impl<F> !core::panic::unwind_safe::RefUnwindSafe for gs_engine::gs::Decoder<F>
+impl<F> !core::panic::unwind_safe::UnwindSafe for gs_engine::gs::Decoder<F>
+pub struct gs_engine::gs::Report
+impl gs_engine::gs::Report
+pub const fn gs_engine::gs::Report::active(&self) -> usize
+pub const fn gs_engine::gs::Report::candidates(&self) -> usize
+pub const fn gs_engine::gs::Report::erasures(&self) -> usize
+pub const fn gs_engine::gs::Report::params(&self) -> gs_engine::params::GsParams
+pub const fn gs_engine::gs::Report::roots_examined(&self) -> usize
+pub const fn gs_engine::gs::Report::weighted_degree(&self) -> usize
+impl core::clone::Clone for gs_engine::gs::Report
+pub fn gs_engine::gs::Report::clone(&self) -> Self
+impl core::clone::TrivialClone for gs_engine::gs::Report
+impl core::cmp::Eq for gs_engine::gs::Report
+pub fn gs_engine::gs::Report::assert_fields_are_eq(&self)
+impl core::cmp::PartialEq for gs_engine::gs::Report
+pub fn gs_engine::gs::Report::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gs_engine::gs::Report
+pub fn gs_engine::gs::Report::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gs_engine::gs::Report
+impl core::marker::StructuralPartialEq for gs_engine::gs::Report
+impl core::marker::Freeze for gs_engine::gs::Report
+impl core::marker::Send for gs_engine::gs::Report
+impl core::marker::Sync for gs_engine::gs::Report
+impl core::marker::Unpin for gs_engine::gs::Report
+impl core::marker::UnsafeUnpin for gs_engine::gs::Report
+impl core::panic::unwind_safe::RefUnwindSafe for gs_engine::gs::Report
+impl core::panic::unwind_safe::UnwindSafe for gs_engine::gs::Report
+pub struct gs_engine::gs::Workspace<F: fgf::field::FieldBuffer>
+impl<F: core::fmt::Debug + fgf::field::FieldBuffer> core::fmt::Debug for gs_engine::gs::Workspace<F>
+pub fn gs_engine::gs::Workspace<F>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<F> core::marker::Freeze for gs_engine::gs::Workspace<F> where GeometryScratch<F>: core::marker::Freeze, KoetterScratch<F>: core::marker::Freeze, ModuleScratch<F>: core::marker::Freeze, UniformReencodeScratch<F>: core::marker::Freeze, RootScratch<F>: core::marker::Freeze, EvalScratch<F>: core::marker::Freeze, alloc::vec::Vec<poly_ring::poly::dense::Polynomial<F>>: core::marker::Freeze + core::marker::Freeze, poly_ring::poly::dense::Polynomial<F>: core::marker::Freeze, alloc::vec::Vec<fgf::field::Elem<F>>: core::marker::Freeze + core::marker::Freeze
+impl<F> core::marker::Send for gs_engine::gs::Workspace<F> where GeometryScratch<F>: core::marker::Send, KoetterScratch<F>: core::marker::Send, ModuleScratch<F>: core::marker::Send, UniformReencodeScratch<F>: core::marker::Send, RootScratch<F>: core::marker::Send, EvalScratch<F>: core::marker::Send, alloc::vec::Vec<poly_ring::poly::dense::Polynomial<F>>: core::marker::Send + core::marker::Send, poly_ring::poly::dense::Polynomial<F>: core::marker::Send, alloc::vec::Vec<fgf::field::Elem<F>>: core::marker::Send + core::marker::Send
+impl<F> core::marker::Sync for gs_engine::gs::Workspace<F> where GeometryScratch<F>: core::marker::Sync, KoetterScratch<F>: core::marker::Sync, ModuleScratch<F>: core::marker::Sync, UniformReencodeScratch<F>: core::marker::Sync, RootScratch<F>: core::marker::Sync, EvalScratch<F>: core::marker::Sync, alloc::vec::Vec<poly_ring::poly::dense::Polynomial<F>>: core::marker::Sync + core::marker::Sync, poly_ring::poly::dense::Polynomial<F>: core::marker::Sync, alloc::vec::Vec<fgf::field::Elem<F>>: core::marker::Sync + core::marker::Sync
+impl<F> core::marker::Unpin for gs_engine::gs::Workspace<F> where GeometryScratch<F>: core::marker::Unpin, KoetterScratch<F>: core::marker::Unpin, ModuleScratch<F>: core::marker::Unpin, UniformReencodeScratch<F>: core::marker::Unpin, RootScratch<F>: core::marker::Unpin, EvalScratch<F>: core::marker::Unpin, alloc::vec::Vec<poly_ring::poly::dense::Polynomial<F>>: core::marker::Unpin + core::marker::Unpin, poly_ring::poly::dense::Polynomial<F>: core::marker::Unpin, alloc::vec::Vec<fgf::field::Elem<F>>: core::marker::Unpin + core::marker::Unpin
+impl<F> core::marker::UnsafeUnpin for gs_engine::gs::Workspace<F> where GeometryScratch<F>: core::marker::UnsafeUnpin, KoetterScratch<F>: core::marker::UnsafeUnpin, ModuleScratch<F>: core::marker::UnsafeUnpin, UniformReencodeScratch<F>: core::marker::UnsafeUnpin, RootScratch<F>: core::marker::UnsafeUnpin, EvalScratch<F>: core::marker::UnsafeUnpin, alloc::vec::Vec<poly_ring::poly::dense::Polynomial<F>>: core::marker::UnsafeUnpin + core::marker::UnsafeUnpin, poly_ring::poly::dense::Polynomial<F>: core::marker::UnsafeUnpin, alloc::vec::Vec<fgf::field::Elem<F>>: core::marker::UnsafeUnpin + core::marker::UnsafeUnpin
+impl<F> core::panic::unwind_safe::RefUnwindSafe for gs_engine::gs::Workspace<F> where GeometryScratch<F>: core::panic::unwind_safe::RefUnwindSafe, KoetterScratch<F>: core::panic::unwind_safe::RefUnwindSafe, ModuleScratch<F>: core::panic::unwind_safe::RefUnwindSafe, UniformReencodeScratch<F>: core::panic::unwind_safe::RefUnwindSafe, RootScratch<F>: core::panic::unwind_safe::RefUnwindSafe, EvalScratch<F>: core::panic::unwind_safe::RefUnwindSafe, alloc::vec::Vec<poly_ring::poly::dense::Polynomial<F>>: core::panic::unwind_safe::RefUnwindSafe + core::panic::unwind_safe::RefUnwindSafe, poly_ring::poly::dense::Polynomial<F>: core::panic::unwind_safe::RefUnwindSafe, alloc::vec::Vec<fgf::field::Elem<F>>: core::panic::unwind_safe::RefUnwindSafe + core::panic::unwind_safe::RefUnwindSafe
+impl<F> core::panic::unwind_safe::UnwindSafe for gs_engine::gs::Workspace<F> where GeometryScratch<F>: core::panic::unwind_safe::UnwindSafe, KoetterScratch<F>: core::panic::unwind_safe::UnwindSafe, ModuleScratch<F>: core::panic::unwind_safe::UnwindSafe, UniformReencodeScratch<F>: core::panic::unwind_safe::UnwindSafe, RootScratch<F>: core::panic::unwind_safe::UnwindSafe, EvalScratch<F>: core::panic::unwind_safe::UnwindSafe, alloc::vec::Vec<poly_ring::poly::dense::Polynomial<F>>: core::panic::unwind_safe::UnwindSafe + core::panic::unwind_safe::UnwindSafe, poly_ring::poly::dense::Polynomial<F>: core::panic::unwind_safe::UnwindSafe, alloc::vec::Vec<fgf::field::Elem<F>>: core::panic::unwind_safe::UnwindSafe + core::panic::unwind_safe::UnwindSafe
+pub mod gs_engine::interpolation
+pub struct gs_engine::interpolation::Interpolator<F: fgf::field::FieldBuffer>
+impl<F: fgf::field::FieldBuffer> gs_engine::interpolation::Interpolator<F>
+pub fn gs_engine::interpolation::Interpolator<F>::interpolate_into(&self, gs_engine::interpolation::MatrixView<'_, F>, gs_engine::params::InterpolationBounds, &mut gs_engine::interpolation::Workspace<F>, &mut poly_ring::poly::bivariate::BivariatePolynomial<F>) -> core::result::Result<gs_engine::interpolation::Report, gs_engine::error::Error>
+pub fn gs_engine::interpolation::Interpolator<F>::new(poly_ring::eval::domain::EvaluationDomain<F>, gs_engine::params::Limits) -> core::result::Result<Self, gs_engine::error::Error>
+pub fn gs_engine::interpolation::Interpolator<F>::new_binary(poly_ring::eval::domain::EvaluationDomain<F>, gs_engine::params::Limits) -> core::result::Result<Self, gs_engine::error::Error> where F: fgf::field::binary::BinaryField
+pub fn gs_engine::interpolation::Interpolator<F>::new_ntt(butterfly_fft::ntt::plan::NttPlan<F>, fgf::field::Elem<F>, gs_engine::params::Limits) -> core::result::Result<Self, gs_engine::error::Error>
+pub fn gs_engine::interpolation::Interpolator<F>::points(&self) -> &[fgf::field::Elem<F>]
+pub fn gs_engine::interpolation::Interpolator<F>::resources(&self, gs_engine::interpolation::MatrixView<'_, F>, gs_engine::params::InterpolationBounds) -> core::result::Result<gs_engine::params::Resources, gs_engine::error::Error>
+pub fn gs_engine::interpolation::Interpolator<F>::workspace(&self) -> core::result::Result<gs_engine::interpolation::Workspace<F>, gs_engine::error::Error>
+impl<F: core::clone::Clone + fgf::field::FieldBuffer> core::clone::Clone for gs_engine::interpolation::Interpolator<F>
+pub fn gs_engine::interpolation::Interpolator<F>::clone(&self) -> Self
+impl<F: core::fmt::Debug + fgf::field::FieldBuffer> core::fmt::Debug for gs_engine::interpolation::Interpolator<F>
+pub fn gs_engine::interpolation::Interpolator<F>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<F> core::marker::Freeze for gs_engine::interpolation::Interpolator<F> where PreparedGeometry<F>: core::marker::Freeze
+impl<F> core::marker::Send for gs_engine::interpolation::Interpolator<F> where PreparedGeometry<F>: core::marker::Send
+impl<F> core::marker::Sync for gs_engine::interpolation::Interpolator<F> where PreparedGeometry<F>: core::marker::Sync
+impl<F> core::marker::Unpin for gs_engine::interpolation::Interpolator<F> where PreparedGeometry<F>: core::marker::Unpin
+impl<F> core::marker::UnsafeUnpin for gs_engine::interpolation::Interpolator<F> where PreparedGeometry<F>: core::marker::UnsafeUnpin
+impl<F> core::panic::unwind_safe::RefUnwindSafe for gs_engine::interpolation::Interpolator<F> where PreparedGeometry<F>: core::panic::unwind_safe::RefUnwindSafe
+impl<F> core::panic::unwind_safe::UnwindSafe for gs_engine::interpolation::Interpolator<F> where PreparedGeometry<F>: core::panic::unwind_safe::UnwindSafe
+pub struct gs_engine::interpolation::MatrixView<'a, F: fgf::field::FieldBuffer>
+impl<'a, F: fgf::field::FieldBuffer> gs_engine::interpolation::MatrixView<'a, F>
+pub const fn gs_engine::interpolation::MatrixView<'a, F>::cost(&self) -> usize
+pub const fn gs_engine::interpolation::MatrixView<'a, F>::entries(&self) -> &'a [gs_engine::interpolation::Multiplicity<F>]
+pub fn gs_engine::interpolation::MatrixView<'a, F>::new(&'a [usize], &'a [gs_engine::interpolation::Multiplicity<F>]) -> core::result::Result<Self, gs_engine::error::Error>
+pub fn gs_engine::interpolation::MatrixView<'a, F>::row(&self, usize) -> core::option::Option<&'a [gs_engine::interpolation::Multiplicity<F>]>
+pub const fn gs_engine::interpolation::MatrixView<'a, F>::rows(&self) -> usize
+pub const fn gs_engine::interpolation::MatrixView<'a, F>::sum(&self) -> usize
+impl<'a, F: core::clone::Clone + fgf::field::FieldBuffer> core::clone::Clone for gs_engine::interpolation::MatrixView<'a, F>
+pub fn gs_engine::interpolation::MatrixView<'a, F>::clone(&self) -> Self
+impl<'a, F: core::cmp::Eq + fgf::field::FieldBuffer> core::cmp::Eq for gs_engine::interpolation::MatrixView<'a, F>
+pub fn gs_engine::interpolation::MatrixView<'a, F>::assert_fields_are_eq(&self)
+impl<'a, F: core::cmp::PartialEq + fgf::field::FieldBuffer> core::cmp::PartialEq for gs_engine::interpolation::MatrixView<'a, F>
+pub fn gs_engine::interpolation::MatrixView<'a, F>::eq(&self, &Self) -> bool
+impl<'a, F: core::cmp::PartialEq + fgf::field::FieldBuffer> core::marker::StructuralPartialEq for gs_engine::interpolation::MatrixView<'a, F>
+impl<'a, F: core::fmt::Debug + fgf::field::FieldBuffer> core::fmt::Debug for gs_engine::interpolation::MatrixView<'a, F>
+pub fn gs_engine::interpolation::MatrixView<'a, F>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a, F: core::marker::Copy + fgf::field::FieldBuffer> core::marker::Copy for gs_engine::interpolation::MatrixView<'a, F>
+impl<'a, F> core::marker::Freeze for gs_engine::interpolation::MatrixView<'a, F> where &'a [gs_engine::interpolation::Multiplicity<F>]: core::marker::Freeze
+impl<'a, F> core::marker::Send for gs_engine::interpolation::MatrixView<'a, F> where &'a [gs_engine::interpolation::Multiplicity<F>]: core::marker::Send
+impl<'a, F> core::marker::Sync for gs_engine::interpolation::MatrixView<'a, F> where &'a [gs_engine::interpolation::Multiplicity<F>]: core::marker::Sync
+impl<'a, F> core::marker::Unpin for gs_engine::interpolation::MatrixView<'a, F> where &'a [gs_engine::interpolation::Multiplicity<F>]: core::marker::Unpin
+impl<'a, F> core::marker::UnsafeUnpin for gs_engine::interpolation::MatrixView<'a, F> where &'a [gs_engine::interpolation::Multiplicity<F>]: core::marker::UnsafeUnpin
+impl<'a, F> core::panic::unwind_safe::RefUnwindSafe for gs_engine::interpolation::MatrixView<'a, F> where &'a [gs_engine::interpolation::Multiplicity<F>]: core::panic::unwind_safe::RefUnwindSafe
+impl<'a, F> core::panic::unwind_safe::UnwindSafe for gs_engine::interpolation::MatrixView<'a, F> where &'a [gs_engine::interpolation::Multiplicity<F>]: core::panic::unwind_safe::UnwindSafe
+pub struct gs_engine::interpolation::Multiplicity<F: fgf::field::FieldBuffer>
+pub gs_engine::interpolation::Multiplicity::multiplicity: usize
+pub gs_engine::interpolation::Multiplicity::symbol: fgf::field::Elem<F>
+impl<F: core::clone::Clone + fgf::field::FieldBuffer> core::clone::Clone for gs_engine::interpolation::Multiplicity<F>
+pub fn gs_engine::interpolation::Multiplicity<F>::clone(&self) -> Self
+impl<F: core::cmp::Eq + fgf::field::FieldBuffer> core::cmp::Eq for gs_engine::interpolation::Multiplicity<F>
+pub fn gs_engine::interpolation::Multiplicity<F>::assert_fields_are_eq(&self)
+impl<F: core::cmp::PartialEq + fgf::field::FieldBuffer> core::cmp::PartialEq for gs_engine::interpolation::Multiplicity<F>
+pub fn gs_engine::interpolation::Multiplicity<F>::eq(&self, &Self) -> bool
+impl<F: core::cmp::PartialEq + fgf::field::FieldBuffer> core::marker::StructuralPartialEq for gs_engine::interpolation::Multiplicity<F>
+impl<F: core::fmt::Debug + fgf::field::FieldBuffer> core::fmt::Debug for gs_engine::interpolation::Multiplicity<F>
+pub fn gs_engine::interpolation::Multiplicity<F>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<F: core::marker::Copy + fgf::field::FieldBuffer> core::marker::Copy for gs_engine::interpolation::Multiplicity<F>
+impl<F> core::marker::Freeze for gs_engine::interpolation::Multiplicity<F> where fgf::field::Elem<F>: core::marker::Freeze
+impl<F> core::marker::Send for gs_engine::interpolation::Multiplicity<F> where fgf::field::Elem<F>: core::marker::Send
+impl<F> core::marker::Sync for gs_engine::interpolation::Multiplicity<F> where fgf::field::Elem<F>: core::marker::Sync
+impl<F> core::marker::Unpin for gs_engine::interpolation::Multiplicity<F> where fgf::field::Elem<F>: core::marker::Unpin
+impl<F> core::marker::UnsafeUnpin for gs_engine::interpolation::Multiplicity<F> where fgf::field::Elem<F>: core::marker::UnsafeUnpin
+impl<F> core::panic::unwind_safe::RefUnwindSafe for gs_engine::interpolation::Multiplicity<F> where fgf::field::Elem<F>: core::panic::unwind_safe::RefUnwindSafe
+impl<F> core::panic::unwind_safe::UnwindSafe for gs_engine::interpolation::Multiplicity<F> where fgf::field::Elem<F>: core::panic::unwind_safe::UnwindSafe
+pub struct gs_engine::interpolation::MultiplicityMatrix<F: fgf::field::FieldBuffer>
+impl<F: fgf::field::FieldBuffer> gs_engine::interpolation::MultiplicityMatrix<F>
+pub fn gs_engine::interpolation::MultiplicityMatrix<F>::as_view(&self) -> gs_engine::interpolation::MatrixView<'_, F>
+pub fn gs_engine::interpolation::MultiplicityMatrix<F>::capacity(&self) -> usize
+pub fn gs_engine::interpolation::MultiplicityMatrix<F>::clear(&mut self)
+pub fn gs_engine::interpolation::MultiplicityMatrix<F>::from_view(gs_engine::interpolation::MatrixView<'_, F>) -> core::result::Result<Self, gs_engine::error::Error>
+pub fn gs_engine::interpolation::MultiplicityMatrix<F>::with_capacity(usize, usize) -> core::result::Result<Self, gs_engine::error::Error>
+impl<F: core::clone::Clone + fgf::field::FieldBuffer> core::clone::Clone for gs_engine::interpolation::MultiplicityMatrix<F>
+pub fn gs_engine::interpolation::MultiplicityMatrix<F>::clone(&self) -> Self
+impl<F: core::cmp::Eq + fgf::field::FieldBuffer> core::cmp::Eq for gs_engine::interpolation::MultiplicityMatrix<F>
+pub fn gs_engine::interpolation::MultiplicityMatrix<F>::assert_fields_are_eq(&self)
+impl<F: core::cmp::PartialEq + fgf::field::FieldBuffer> core::cmp::PartialEq for gs_engine::interpolation::MultiplicityMatrix<F>
+pub fn gs_engine::interpolation::MultiplicityMatrix<F>::eq(&self, &Self) -> bool
+impl<F: core::cmp::PartialEq + fgf::field::FieldBuffer> core::marker::StructuralPartialEq for gs_engine::interpolation::MultiplicityMatrix<F>
+impl<F: core::fmt::Debug + fgf::field::FieldBuffer> core::fmt::Debug for gs_engine::interpolation::MultiplicityMatrix<F>
+pub fn gs_engine::interpolation::MultiplicityMatrix<F>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<F> core::marker::Freeze for gs_engine::interpolation::MultiplicityMatrix<F> where alloc::vec::Vec<gs_engine::interpolation::Multiplicity<F>>: core::marker::Freeze
+impl<F> core::marker::Send for gs_engine::interpolation::MultiplicityMatrix<F> where alloc::vec::Vec<gs_engine::interpolation::Multiplicity<F>>: core::marker::Send
+impl<F> core::marker::Sync for gs_engine::interpolation::MultiplicityMatrix<F> where alloc::vec::Vec<gs_engine::interpolation::Multiplicity<F>>: core::marker::Sync
+impl<F> core::marker::Unpin for gs_engine::interpolation::MultiplicityMatrix<F> where alloc::vec::Vec<gs_engine::interpolation::Multiplicity<F>>: core::marker::Unpin
+impl<F> core::marker::UnsafeUnpin for gs_engine::interpolation::MultiplicityMatrix<F> where alloc::vec::Vec<gs_engine::interpolation::Multiplicity<F>>: core::marker::UnsafeUnpin
+impl<F> core::panic::unwind_safe::RefUnwindSafe for gs_engine::interpolation::MultiplicityMatrix<F> where alloc::vec::Vec<gs_engine::interpolation::Multiplicity<F>>: core::panic::unwind_safe::RefUnwindSafe
+impl<F> core::panic::unwind_safe::UnwindSafe for gs_engine::interpolation::MultiplicityMatrix<F> where alloc::vec::Vec<gs_engine::interpolation::Multiplicity<F>>: core::panic::unwind_safe::UnwindSafe
+pub struct gs_engine::interpolation::Report
+impl gs_engine::interpolation::Report
+pub const fn gs_engine::interpolation::Report::bounds(&self) -> gs_engine::params::InterpolationBounds
+pub const fn gs_engine::interpolation::Report::constraints(&self) -> usize
+pub const fn gs_engine::interpolation::Report::weighted_degree(&self) -> usize
+pub const fn gs_engine::interpolation::Report::y_degree(&self) -> usize
+impl core::clone::Clone for gs_engine::interpolation::Report
+pub fn gs_engine::interpolation::Report::clone(&self) -> Self
+impl core::clone::TrivialClone for gs_engine::interpolation::Report
+impl core::cmp::Eq for gs_engine::interpolation::Report
+pub fn gs_engine::interpolation::Report::assert_fields_are_eq(&self)
+impl core::cmp::PartialEq for gs_engine::interpolation::Report
+pub fn gs_engine::interpolation::Report::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gs_engine::interpolation::Report
+pub fn gs_engine::interpolation::Report::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gs_engine::interpolation::Report
+impl core::marker::StructuralPartialEq for gs_engine::interpolation::Report
+impl core::marker::Freeze for gs_engine::interpolation::Report
+impl core::marker::Send for gs_engine::interpolation::Report
+impl core::marker::Sync for gs_engine::interpolation::Report
+impl core::marker::Unpin for gs_engine::interpolation::Report
+impl core::marker::UnsafeUnpin for gs_engine::interpolation::Report
+impl core::panic::unwind_safe::RefUnwindSafe for gs_engine::interpolation::Report
+impl core::panic::unwind_safe::UnwindSafe for gs_engine::interpolation::Report
+pub struct gs_engine::interpolation::Workspace<F: fgf::field::FieldBuffer>
+impl<F: core::fmt::Debug + fgf::field::FieldBuffer> core::fmt::Debug for gs_engine::interpolation::Workspace<F>
+pub fn gs_engine::interpolation::Workspace<F>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<F> core::marker::Freeze for gs_engine::interpolation::Workspace<F> where GeometryScratch<F>: core::marker::Freeze, KoetterScratch<F>: core::marker::Freeze, ModuleScratch<F>: core::marker::Freeze, alloc::vec::Vec<fgf::field::Elem<F>>: core::marker::Freeze, alloc::vec::Vec<poly_ring::poly::dense::Polynomial<F>>: core::marker::Freeze
+impl<F> core::marker::Send for gs_engine::interpolation::Workspace<F> where GeometryScratch<F>: core::marker::Send, KoetterScratch<F>: core::marker::Send, ModuleScratch<F>: core::marker::Send, alloc::vec::Vec<fgf::field::Elem<F>>: core::marker::Send, alloc::vec::Vec<poly_ring::poly::dense::Polynomial<F>>: core::marker::Send
+impl<F> core::marker::Sync for gs_engine::interpolation::Workspace<F> where GeometryScratch<F>: core::marker::Sync, KoetterScratch<F>: core::marker::Sync, ModuleScratch<F>: core::marker::Sync, alloc::vec::Vec<fgf::field::Elem<F>>: core::marker::Sync, alloc::vec::Vec<poly_ring::poly::dense::Polynomial<F>>: core::marker::Sync
+impl<F> core::marker::Unpin for gs_engine::interpolation::Workspace<F> where GeometryScratch<F>: core::marker::Unpin, KoetterScratch<F>: core::marker::Unpin, ModuleScratch<F>: core::marker::Unpin, alloc::vec::Vec<fgf::field::Elem<F>>: core::marker::Unpin, alloc::vec::Vec<poly_ring::poly::dense::Polynomial<F>>: core::marker::Unpin
+impl<F> core::marker::UnsafeUnpin for gs_engine::interpolation::Workspace<F> where GeometryScratch<F>: core::marker::UnsafeUnpin, KoetterScratch<F>: core::marker::UnsafeUnpin, ModuleScratch<F>: core::marker::UnsafeUnpin, alloc::vec::Vec<fgf::field::Elem<F>>: core::marker::UnsafeUnpin, alloc::vec::Vec<poly_ring::poly::dense::Polynomial<F>>: core::marker::UnsafeUnpin
+impl<F> core::panic::unwind_safe::RefUnwindSafe for gs_engine::interpolation::Workspace<F> where GeometryScratch<F>: core::panic::unwind_safe::RefUnwindSafe, KoetterScratch<F>: core::panic::unwind_safe::RefUnwindSafe, ModuleScratch<F>: core::panic::unwind_safe::RefUnwindSafe, alloc::vec::Vec<fgf::field::Elem<F>>: core::panic::unwind_safe::RefUnwindSafe, alloc::vec::Vec<poly_ring::poly::dense::Polynomial<F>>: core::panic::unwind_safe::RefUnwindSafe
+impl<F> core::panic::unwind_safe::UnwindSafe for gs_engine::interpolation::Workspace<F> where GeometryScratch<F>: core::panic::unwind_safe::UnwindSafe, KoetterScratch<F>: core::panic::unwind_safe::UnwindSafe, ModuleScratch<F>: core::panic::unwind_safe::UnwindSafe, alloc::vec::Vec<fgf::field::Elem<F>>: core::panic::unwind_safe::UnwindSafe, alloc::vec::Vec<poly_ring::poly::dense::Polynomial<F>>: core::panic::unwind_safe::UnwindSafe
+pub mod gs_engine::kv
+#[non_exhaustive] pub enum gs_engine::kv::Assignment
+pub gs_engine::kv::Assignment::Greedy
+pub gs_engine::kv::Assignment::Proportional
+pub gs_engine::kv::Assignment::ProportionalFill
+impl core::clone::Clone for gs_engine::kv::Assignment
+pub fn gs_engine::kv::Assignment::clone(&self) -> Self
+impl core::clone::TrivialClone for gs_engine::kv::Assignment
+impl core::cmp::Eq for gs_engine::kv::Assignment
+impl core::cmp::PartialEq for gs_engine::kv::Assignment
+pub fn gs_engine::kv::Assignment::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gs_engine::kv::Assignment
+pub fn gs_engine::kv::Assignment::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gs_engine::kv::Assignment
+impl core::marker::StructuralPartialEq for gs_engine::kv::Assignment
+impl core::marker::Freeze for gs_engine::kv::Assignment
+impl core::marker::Send for gs_engine::kv::Assignment
+impl core::marker::Sync for gs_engine::kv::Assignment
+impl core::marker::Unpin for gs_engine::kv::Assignment
+impl core::marker::UnsafeUnpin for gs_engine::kv::Assignment
+impl core::panic::unwind_safe::RefUnwindSafe for gs_engine::kv::Assignment
+impl core::panic::unwind_safe::UnwindSafe for gs_engine::kv::Assignment
+#[non_exhaustive] pub enum gs_engine::kv::Budget
+pub gs_engine::kv::Budget::Cost(usize)
+pub gs_engine::kv::Budget::Sum(usize)
+impl core::clone::Clone for gs_engine::kv::Budget
+pub fn gs_engine::kv::Budget::clone(&self) -> Self
+impl core::clone::TrivialClone for gs_engine::kv::Budget
+impl core::cmp::Eq for gs_engine::kv::Budget
+pub fn gs_engine::kv::Budget::assert_fields_are_eq(&self)
+impl core::cmp::PartialEq for gs_engine::kv::Budget
+pub fn gs_engine::kv::Budget::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gs_engine::kv::Budget
+pub fn gs_engine::kv::Budget::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gs_engine::kv::Budget
+impl core::marker::StructuralPartialEq for gs_engine::kv::Budget
+impl core::marker::Freeze for gs_engine::kv::Budget
+impl core::marker::Send for gs_engine::kv::Budget
+impl core::marker::Sync for gs_engine::kv::Budget
+impl core::marker::Unpin for gs_engine::kv::Budget
+impl core::marker::UnsafeUnpin for gs_engine::kv::Budget
+impl core::panic::unwind_safe::RefUnwindSafe for gs_engine::kv::Budget
+impl core::panic::unwind_safe::UnwindSafe for gs_engine::kv::Budget
+#[non_exhaustive] pub enum gs_engine::kv::Omitted
+pub gs_engine::kv::Omitted::Background(f32)
+pub gs_engine::kv::Omitted::Impossible
+impl core::clone::Clone for gs_engine::kv::Omitted
+pub fn gs_engine::kv::Omitted::clone(&self) -> Self
+impl core::clone::TrivialClone for gs_engine::kv::Omitted
+impl core::cmp::PartialEq for gs_engine::kv::Omitted
+pub fn gs_engine::kv::Omitted::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gs_engine::kv::Omitted
+pub fn gs_engine::kv::Omitted::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gs_engine::kv::Omitted
+impl core::marker::StructuralPartialEq for gs_engine::kv::Omitted
+impl core::marker::Freeze for gs_engine::kv::Omitted
+impl core::marker::Send for gs_engine::kv::Omitted
+impl core::marker::Sync for gs_engine::kv::Omitted
+impl core::marker::Unpin for gs_engine::kv::Omitted
+impl core::marker::UnsafeUnpin for gs_engine::kv::Omitted
+impl core::panic::unwind_safe::RefUnwindSafe for gs_engine::kv::Omitted
+impl core::panic::unwind_safe::UnwindSafe for gs_engine::kv::Omitted
+#[non_exhaustive] pub enum gs_engine::kv::UniformRowPolicy
+pub gs_engine::kv::UniformRowPolicy::Assign
+pub gs_engine::kv::UniformRowPolicy::Erase
+impl core::clone::Clone for gs_engine::kv::UniformRowPolicy
+pub fn gs_engine::kv::UniformRowPolicy::clone(&self) -> Self
+impl core::clone::TrivialClone for gs_engine::kv::UniformRowPolicy
+impl core::cmp::Eq for gs_engine::kv::UniformRowPolicy
+impl core::cmp::PartialEq for gs_engine::kv::UniformRowPolicy
+pub fn gs_engine::kv::UniformRowPolicy::eq(&self, &Self) -> bool
+impl core::default::Default for gs_engine::kv::UniformRowPolicy
+pub fn gs_engine::kv::UniformRowPolicy::default() -> Self
+impl core::fmt::Debug for gs_engine::kv::UniformRowPolicy
+pub fn gs_engine::kv::UniformRowPolicy::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gs_engine::kv::UniformRowPolicy
+impl core::marker::StructuralPartialEq for gs_engine::kv::UniformRowPolicy
+impl core::marker::Freeze for gs_engine::kv::UniformRowPolicy
+impl core::marker::Send for gs_engine::kv::UniformRowPolicy
+impl core::marker::Sync for gs_engine::kv::UniformRowPolicy
+impl core::marker::Unpin for gs_engine::kv::UniformRowPolicy
+impl core::marker::UnsafeUnpin for gs_engine::kv::UniformRowPolicy
+impl core::panic::unwind_safe::RefUnwindSafe for gs_engine::kv::UniformRowPolicy
+impl core::panic::unwind_safe::UnwindSafe for gs_engine::kv::UniformRowPolicy
+pub struct gs_engine::kv::AssignmentReport
+impl gs_engine::kv::AssignmentReport
+pub const fn gs_engine::kv::AssignmentReport::active_rows(&self) -> usize
+pub const fn gs_engine::kv::AssignmentReport::cost(&self) -> usize
+pub const fn gs_engine::kv::AssignmentReport::maximum_multiplicity(&self) -> usize
+pub const fn gs_engine::kv::AssignmentReport::nonzero_entries(&self) -> usize
+pub const fn gs_engine::kv::AssignmentReport::sum(&self) -> usize
+impl core::clone::Clone for gs_engine::kv::AssignmentReport
+pub fn gs_engine::kv::AssignmentReport::clone(&self) -> Self
+impl core::clone::TrivialClone for gs_engine::kv::AssignmentReport
+impl core::cmp::Eq for gs_engine::kv::AssignmentReport
+pub fn gs_engine::kv::AssignmentReport::assert_fields_are_eq(&self)
+impl core::cmp::PartialEq for gs_engine::kv::AssignmentReport
+pub fn gs_engine::kv::AssignmentReport::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gs_engine::kv::AssignmentReport
+pub fn gs_engine::kv::AssignmentReport::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gs_engine::kv::AssignmentReport
+impl core::marker::StructuralPartialEq for gs_engine::kv::AssignmentReport
+impl core::marker::Freeze for gs_engine::kv::AssignmentReport
+impl core::marker::Send for gs_engine::kv::AssignmentReport
+impl core::marker::Sync for gs_engine::kv::AssignmentReport
+impl core::marker::Unpin for gs_engine::kv::AssignmentReport
+impl core::marker::UnsafeUnpin for gs_engine::kv::AssignmentReport
+impl core::panic::unwind_safe::RefUnwindSafe for gs_engine::kv::AssignmentReport
+impl core::panic::unwind_safe::UnwindSafe for gs_engine::kv::AssignmentReport
+pub struct gs_engine::kv::Config
+impl gs_engine::kv::Config
+pub const fn gs_engine::kv::Config::assignment(&self) -> gs_engine::kv::Assignment
+pub const fn gs_engine::kv::Config::budget(&self) -> gs_engine::kv::Budget
+pub const fn gs_engine::kv::Config::dimension(&self) -> usize
+pub const fn gs_engine::kv::Config::new(usize, gs_engine::kv::Budget, gs_engine::kv::Assignment) -> Self
+pub const fn gs_engine::kv::Config::retained_symbols(&self) -> core::option::Option<usize>
+pub const fn gs_engine::kv::Config::uniform_rows(&self) -> gs_engine::kv::UniformRowPolicy
+pub const fn gs_engine::kv::Config::with_retained_symbols(self, usize) -> Self
+pub const fn gs_engine::kv::Config::with_uniform_rows(self, gs_engine::kv::UniformRowPolicy) -> Self
+impl core::clone::Clone for gs_engine::kv::Config
+pub fn gs_engine::kv::Config::clone(&self) -> Self
+impl core::clone::TrivialClone for gs_engine::kv::Config
+impl core::cmp::Eq for gs_engine::kv::Config
+pub fn gs_engine::kv::Config::assert_fields_are_eq(&self)
+impl core::cmp::PartialEq for gs_engine::kv::Config
+pub fn gs_engine::kv::Config::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gs_engine::kv::Config
+pub fn gs_engine::kv::Config::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gs_engine::kv::Config
+impl core::marker::StructuralPartialEq for gs_engine::kv::Config
+impl core::marker::Freeze for gs_engine::kv::Config
+impl core::marker::Send for gs_engine::kv::Config
+impl core::marker::Sync for gs_engine::kv::Config
+impl core::marker::Unpin for gs_engine::kv::Config
+impl core::marker::UnsafeUnpin for gs_engine::kv::Config
+impl core::panic::unwind_safe::RefUnwindSafe for gs_engine::kv::Config
+impl core::panic::unwind_safe::UnwindSafe for gs_engine::kv::Config
+pub struct gs_engine::kv::Decoder<F: fgf::field::FieldBuffer>
+impl<F: fgf::field::FieldBuffer> gs_engine::kv::Decoder<F>
+pub fn gs_engine::kv::Decoder<F>::assign_into(&self, softmetric::qary::view::QaryView<'_, F>, &mut gs_engine::kv::Workspace<F>, &mut gs_engine::interpolation::MultiplicityMatrix<F>) -> core::result::Result<gs_engine::kv::AssignmentReport, gs_engine::error::Error>
+pub fn gs_engine::kv::Decoder<F>::assign_sparse_into(&self, gs_engine::kv::SparseView<'_, F>, &mut gs_engine::kv::Workspace<F>, &mut gs_engine::interpolation::MultiplicityMatrix<F>) -> core::result::Result<gs_engine::kv::AssignmentReport, gs_engine::error::Error>
+pub fn gs_engine::kv::Decoder<F>::candidate_list(&self) -> core::result::Result<gs_engine::list::CandidateList<F>, gs_engine::error::Error>
+pub const fn gs_engine::kv::Decoder<F>::config(&self) -> gs_engine::kv::Config
+pub fn gs_engine::kv::Decoder<F>::decode_batch_into(&self, &[softmetric::qary::view::QaryView<'_, F>], &mut [gs_engine::kv::Workspace<F>], &mut [gs_engine::list::CandidateList<F>], &mut [core::result::Result<gs_engine::kv::Report, gs_engine::error::Error>])
+pub fn gs_engine::kv::Decoder<F>::decode_batch_par_into(&self, &[softmetric::qary::view::QaryView<'_, F>], &mut [gs_engine::kv::Workspace<F>], &mut [gs_engine::list::CandidateList<F>], &mut [core::result::Result<gs_engine::kv::Report, gs_engine::error::Error>]) where F: core::marker::Send + core::marker::Sync
+pub fn gs_engine::kv::Decoder<F>::decode_into(&self, softmetric::qary::view::QaryView<'_, F>, &mut gs_engine::kv::Workspace<F>, &mut gs_engine::list::CandidateList<F>) -> core::result::Result<gs_engine::kv::Report, gs_engine::error::Error>
+pub fn gs_engine::kv::Decoder<F>::decode_matrix_into(&self, gs_engine::interpolation::MatrixView<'_, F>, softmetric::qary::view::QaryView<'_, F>, &mut gs_engine::kv::Workspace<F>, &mut gs_engine::list::CandidateList<F>) -> core::result::Result<gs_engine::kv::Report, gs_engine::error::Error>
+pub fn gs_engine::kv::Decoder<F>::decode_sparse_into(&self, gs_engine::kv::SparseView<'_, F>, &mut gs_engine::kv::Workspace<F>, &mut gs_engine::list::CandidateList<F>) -> core::result::Result<gs_engine::kv::Report, gs_engine::error::Error>
+pub fn gs_engine::kv::Decoder<F>::decode_sparse_matrix_into(&self, gs_engine::interpolation::MatrixView<'_, F>, gs_engine::kv::SparseView<'_, F>, &mut gs_engine::kv::Workspace<F>, &mut gs_engine::list::CandidateList<F>) -> core::result::Result<gs_engine::kv::Report, gs_engine::error::Error>
+pub fn gs_engine::kv::Decoder<F>::multiplicity_matrix(&self) -> core::result::Result<gs_engine::interpolation::MultiplicityMatrix<F>, gs_engine::error::Error>
+pub fn gs_engine::kv::Decoder<F>::new(poly_ring::eval::domain::EvaluationDomain<F>, gs_engine::kv::Config, gs_engine::params::Limits) -> core::result::Result<Self, gs_engine::error::Error>
+pub fn gs_engine::kv::Decoder<F>::new_binary(poly_ring::eval::domain::EvaluationDomain<F>, gs_engine::kv::Config, gs_engine::params::Limits) -> core::result::Result<Self, gs_engine::error::Error> where F: fgf::field::binary::BinaryField
+pub fn gs_engine::kv::Decoder<F>::new_ntt(butterfly_fft::ntt::plan::NttPlan<F>, fgf::field::Elem<F>, gs_engine::kv::Config, gs_engine::params::Limits) -> core::result::Result<Self, gs_engine::error::Error>
+pub fn gs_engine::kv::Decoder<F>::points(&self) -> &[fgf::field::Elem<F>]
+pub fn gs_engine::kv::Decoder<F>::workspace(&self) -> core::result::Result<gs_engine::kv::Workspace<F>, gs_engine::error::Error>
+impl<F: core::clone::Clone + fgf::field::FieldBuffer> core::clone::Clone for gs_engine::kv::Decoder<F>
+pub fn gs_engine::kv::Decoder<F>::clone(&self) -> Self
+impl<F: core::fmt::Debug + fgf::field::FieldBuffer> core::fmt::Debug for gs_engine::kv::Decoder<F>
+pub fn gs_engine::kv::Decoder<F>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<F> core::marker::Freeze for gs_engine::kv::Decoder<F> where PreparedGeometry<F>: core::marker::Freeze, RootConfig<F>: core::marker::Freeze
+impl<F> core::marker::Send for gs_engine::kv::Decoder<F> where PreparedGeometry<F>: core::marker::Send, RootConfig<F>: core::marker::Send
+impl<F> core::marker::Sync for gs_engine::kv::Decoder<F> where PreparedGeometry<F>: core::marker::Sync, RootConfig<F>: core::marker::Sync
+impl<F> core::marker::Unpin for gs_engine::kv::Decoder<F> where PreparedGeometry<F>: core::marker::Unpin, RootConfig<F>: core::marker::Unpin
+impl<F> core::marker::UnsafeUnpin for gs_engine::kv::Decoder<F> where PreparedGeometry<F>: core::marker::UnsafeUnpin, RootConfig<F>: core::marker::UnsafeUnpin
+impl<F> !core::panic::unwind_safe::RefUnwindSafe for gs_engine::kv::Decoder<F>
+impl<F> !core::panic::unwind_safe::UnwindSafe for gs_engine::kv::Decoder<F>
+pub struct gs_engine::kv::Report
+impl gs_engine::kv::Report
+pub const fn gs_engine::kv::Report::assignment(&self) -> gs_engine::kv::AssignmentReport
+pub const fn gs_engine::kv::Report::bounds(&self) -> gs_engine::params::InterpolationBounds
+pub const fn gs_engine::kv::Report::candidates(&self) -> usize
+pub const fn gs_engine::kv::Report::certified_candidates(&self) -> usize
+pub const fn gs_engine::kv::Report::roots_examined(&self) -> usize
+pub const fn gs_engine::kv::Report::weighted_degree(&self) -> usize
+impl core::clone::Clone for gs_engine::kv::Report
+pub fn gs_engine::kv::Report::clone(&self) -> Self
+impl core::clone::TrivialClone for gs_engine::kv::Report
+impl core::cmp::Eq for gs_engine::kv::Report
+pub fn gs_engine::kv::Report::assert_fields_are_eq(&self)
+impl core::cmp::PartialEq for gs_engine::kv::Report
+pub fn gs_engine::kv::Report::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gs_engine::kv::Report
+pub fn gs_engine::kv::Report::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gs_engine::kv::Report
+impl core::marker::StructuralPartialEq for gs_engine::kv::Report
+impl core::marker::Freeze for gs_engine::kv::Report
+impl core::marker::Send for gs_engine::kv::Report
+impl core::marker::Sync for gs_engine::kv::Report
+impl core::marker::Unpin for gs_engine::kv::Report
+impl core::marker::UnsafeUnpin for gs_engine::kv::Report
+impl core::panic::unwind_safe::RefUnwindSafe for gs_engine::kv::Report
+impl core::panic::unwind_safe::UnwindSafe for gs_engine::kv::Report
+pub struct gs_engine::kv::SparseSymbol<F: fgf::field::FieldBuffer>
+pub gs_engine::kv::SparseSymbol::log_likelihood: f32
+pub gs_engine::kv::SparseSymbol::symbol: fgf::field::Elem<F>
+impl<F: core::clone::Clone + fgf::field::FieldBuffer> core::clone::Clone for gs_engine::kv::SparseSymbol<F>
+pub fn gs_engine::kv::SparseSymbol<F>::clone(&self) -> Self
+impl<F: core::cmp::PartialEq + fgf::field::FieldBuffer> core::cmp::PartialEq for gs_engine::kv::SparseSymbol<F>
+pub fn gs_engine::kv::SparseSymbol<F>::eq(&self, &Self) -> bool
+impl<F: core::cmp::PartialEq + fgf::field::FieldBuffer> core::marker::StructuralPartialEq for gs_engine::kv::SparseSymbol<F>
+impl<F: core::fmt::Debug + fgf::field::FieldBuffer> core::fmt::Debug for gs_engine::kv::SparseSymbol<F>
+pub fn gs_engine::kv::SparseSymbol<F>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<F: core::marker::Copy + fgf::field::FieldBuffer> core::marker::Copy for gs_engine::kv::SparseSymbol<F>
+impl<F> core::marker::Freeze for gs_engine::kv::SparseSymbol<F> where fgf::field::Elem<F>: core::marker::Freeze
+impl<F> core::marker::Send for gs_engine::kv::SparseSymbol<F> where fgf::field::Elem<F>: core::marker::Send
+impl<F> core::marker::Sync for gs_engine::kv::SparseSymbol<F> where fgf::field::Elem<F>: core::marker::Sync
+impl<F> core::marker::Unpin for gs_engine::kv::SparseSymbol<F> where fgf::field::Elem<F>: core::marker::Unpin
+impl<F> core::marker::UnsafeUnpin for gs_engine::kv::SparseSymbol<F> where fgf::field::Elem<F>: core::marker::UnsafeUnpin
+impl<F> core::panic::unwind_safe::RefUnwindSafe for gs_engine::kv::SparseSymbol<F> where fgf::field::Elem<F>: core::panic::unwind_safe::RefUnwindSafe
+impl<F> core::panic::unwind_safe::UnwindSafe for gs_engine::kv::SparseSymbol<F> where fgf::field::Elem<F>: core::panic::unwind_safe::UnwindSafe
+pub struct gs_engine::kv::SparseView<'a, F: fgf::field::FieldBuffer>
+impl<'a, F: fgf::field::FieldBuffer> gs_engine::kv::SparseView<'a, F>
+pub fn gs_engine::kv::SparseView<'a, F>::log_likelihood(&self, usize, fgf::field::Elem<F>) -> core::option::Option<f32>
+pub fn gs_engine::kv::SparseView<'a, F>::new(&'a [usize], &'a [gs_engine::kv::SparseSymbol<F>], &'a [gs_engine::kv::Omitted]) -> core::result::Result<Self, gs_engine::error::Error>
+pub fn gs_engine::kv::SparseView<'a, F>::omitted(&self, usize) -> core::option::Option<gs_engine::kv::Omitted>
+pub fn gs_engine::kv::SparseView<'a, F>::row(&self, usize) -> core::option::Option<&'a [gs_engine::kv::SparseSymbol<F>]>
+pub const fn gs_engine::kv::SparseView<'a, F>::rows(&self) -> usize
+impl<'a, F: core::clone::Clone + fgf::field::FieldBuffer> core::clone::Clone for gs_engine::kv::SparseView<'a, F>
+pub fn gs_engine::kv::SparseView<'a, F>::clone(&self) -> Self
+impl<'a, F: core::fmt::Debug + fgf::field::FieldBuffer> core::fmt::Debug for gs_engine::kv::SparseView<'a, F>
+pub fn gs_engine::kv::SparseView<'a, F>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a, F: core::marker::Copy + fgf::field::FieldBuffer> core::marker::Copy for gs_engine::kv::SparseView<'a, F>
+impl<'a, F> core::marker::Freeze for gs_engine::kv::SparseView<'a, F> where &'a [gs_engine::kv::SparseSymbol<F>]: core::marker::Freeze
+impl<'a, F> core::marker::Send for gs_engine::kv::SparseView<'a, F> where &'a [gs_engine::kv::SparseSymbol<F>]: core::marker::Send
+impl<'a, F> core::marker::Sync for gs_engine::kv::SparseView<'a, F> where &'a [gs_engine::kv::SparseSymbol<F>]: core::marker::Sync
+impl<'a, F> core::marker::Unpin for gs_engine::kv::SparseView<'a, F> where &'a [gs_engine::kv::SparseSymbol<F>]: core::marker::Unpin
+impl<'a, F> core::marker::UnsafeUnpin for gs_engine::kv::SparseView<'a, F> where &'a [gs_engine::kv::SparseSymbol<F>]: core::marker::UnsafeUnpin
+impl<'a, F> core::panic::unwind_safe::RefUnwindSafe for gs_engine::kv::SparseView<'a, F> where &'a [gs_engine::kv::SparseSymbol<F>]: core::panic::unwind_safe::RefUnwindSafe
+impl<'a, F> core::panic::unwind_safe::UnwindSafe for gs_engine::kv::SparseView<'a, F> where &'a [gs_engine::kv::SparseSymbol<F>]: core::panic::unwind_safe::UnwindSafe
+pub struct gs_engine::kv::Workspace<F: fgf::field::FieldBuffer>
+impl<F: core::fmt::Debug + fgf::field::FieldBuffer> core::fmt::Debug for gs_engine::kv::Workspace<F>
+pub fn gs_engine::kv::Workspace<F>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<F> core::marker::Freeze for gs_engine::kv::Workspace<F> where GeometryScratch<F>: core::marker::Freeze, AssignmentScratch<F>: core::marker::Freeze, KoetterScratch<F>: core::marker::Freeze, ModuleScratch<F>: core::marker::Freeze, KvReencodeScratch<F>: core::marker::Freeze, RootScratch<F>: core::marker::Freeze, EvalScratch<F>: core::marker::Freeze, gs_engine::interpolation::MultiplicityMatrix<F>: core::marker::Freeze, alloc::vec::Vec<poly_ring::poly::dense::Polynomial<F>>: core::marker::Freeze + core::marker::Freeze, poly_ring::poly::dense::Polynomial<F>: core::marker::Freeze
+impl<F> core::marker::Send for gs_engine::kv::Workspace<F> where GeometryScratch<F>: core::marker::Send, AssignmentScratch<F>: core::marker::Send, KoetterScratch<F>: core::marker::Send, ModuleScratch<F>: core::marker::Send, KvReencodeScratch<F>: core::marker::Send, RootScratch<F>: core::marker::Send, EvalScratch<F>: core::marker::Send, gs_engine::interpolation::MultiplicityMatrix<F>: core::marker::Send, alloc::vec::Vec<poly_ring::poly::dense::Polynomial<F>>: core::marker::Send + core::marker::Send, poly_ring::poly::dense::Polynomial<F>: core::marker::Send
+impl<F> core::marker::Sync for gs_engine::kv::Workspace<F> where GeometryScratch<F>: core::marker::Sync, AssignmentScratch<F>: core::marker::Sync, KoetterScratch<F>: core::marker::Sync, ModuleScratch<F>: core::marker::Sync, KvReencodeScratch<F>: core::marker::Sync, RootScratch<F>: core::marker::Sync, EvalScratch<F>: core::marker::Sync, gs_engine::interpolation::MultiplicityMatrix<F>: core::marker::Sync, alloc::vec::Vec<poly_ring::poly::dense::Polynomial<F>>: core::marker::Sync + core::marker::Sync, poly_ring::poly::dense::Polynomial<F>: core::marker::Sync
+impl<F> core::marker::Unpin for gs_engine::kv::Workspace<F> where GeometryScratch<F>: core::marker::Unpin, AssignmentScratch<F>: core::marker::Unpin, KoetterScratch<F>: core::marker::Unpin, ModuleScratch<F>: core::marker::Unpin, KvReencodeScratch<F>: core::marker::Unpin, RootScratch<F>: core::marker::Unpin, EvalScratch<F>: core::marker::Unpin, gs_engine::interpolation::MultiplicityMatrix<F>: core::marker::Unpin, alloc::vec::Vec<poly_ring::poly::dense::Polynomial<F>>: core::marker::Unpin + core::marker::Unpin, poly_ring::poly::dense::Polynomial<F>: core::marker::Unpin
+impl<F> core::marker::UnsafeUnpin for gs_engine::kv::Workspace<F> where GeometryScratch<F>: core::marker::UnsafeUnpin, AssignmentScratch<F>: core::marker::UnsafeUnpin, KoetterScratch<F>: core::marker::UnsafeUnpin, ModuleScratch<F>: core::marker::UnsafeUnpin, KvReencodeScratch<F>: core::marker::UnsafeUnpin, RootScratch<F>: core::marker::UnsafeUnpin, EvalScratch<F>: core::marker::UnsafeUnpin, gs_engine::interpolation::MultiplicityMatrix<F>: core::marker::UnsafeUnpin, alloc::vec::Vec<poly_ring::poly::dense::Polynomial<F>>: core::marker::UnsafeUnpin + core::marker::UnsafeUnpin, poly_ring::poly::dense::Polynomial<F>: core::marker::UnsafeUnpin
+impl<F> core::panic::unwind_safe::RefUnwindSafe for gs_engine::kv::Workspace<F> where GeometryScratch<F>: core::panic::unwind_safe::RefUnwindSafe, AssignmentScratch<F>: core::panic::unwind_safe::RefUnwindSafe, KoetterScratch<F>: core::panic::unwind_safe::RefUnwindSafe, ModuleScratch<F>: core::panic::unwind_safe::RefUnwindSafe, KvReencodeScratch<F>: core::panic::unwind_safe::RefUnwindSafe, RootScratch<F>: core::panic::unwind_safe::RefUnwindSafe, EvalScratch<F>: core::panic::unwind_safe::RefUnwindSafe, gs_engine::interpolation::MultiplicityMatrix<F>: core::panic::unwind_safe::RefUnwindSafe, alloc::vec::Vec<poly_ring::poly::dense::Polynomial<F>>: core::panic::unwind_safe::RefUnwindSafe + core::panic::unwind_safe::RefUnwindSafe, poly_ring::poly::dense::Polynomial<F>: core::panic::unwind_safe::RefUnwindSafe
+impl<F> core::panic::unwind_safe::UnwindSafe for gs_engine::kv::Workspace<F> where GeometryScratch<F>: core::panic::unwind_safe::UnwindSafe, AssignmentScratch<F>: core::panic::unwind_safe::UnwindSafe, KoetterScratch<F>: core::panic::unwind_safe::UnwindSafe, ModuleScratch<F>: core::panic::unwind_safe::UnwindSafe, KvReencodeScratch<F>: core::panic::unwind_safe::UnwindSafe, RootScratch<F>: core::panic::unwind_safe::UnwindSafe, EvalScratch<F>: core::panic::unwind_safe::UnwindSafe, gs_engine::interpolation::MultiplicityMatrix<F>: core::panic::unwind_safe::UnwindSafe, alloc::vec::Vec<poly_ring::poly::dense::Polynomial<F>>: core::panic::unwind_safe::UnwindSafe + core::panic::unwind_safe::UnwindSafe, poly_ring::poly::dense::Polynomial<F>: core::panic::unwind_safe::UnwindSafe
+pub mod gs_engine::list
+#[non_exhaustive] pub enum gs_engine::list::Metrics
+pub gs_engine::list::Metrics::Hard
+pub gs_engine::list::Metrics::Hard::distance: usize
+pub gs_engine::list::Metrics::Soft
+pub gs_engine::list::Metrics::Soft::certified: bool
+pub gs_engine::list::Metrics::Soft::distance: usize
+pub gs_engine::list::Metrics::Soft::likelihood: gs_engine::list::ExactScore
+pub gs_engine::list::Metrics::Soft::multiplicity_score: usize
+impl core::clone::Clone for gs_engine::list::Metrics
+pub fn gs_engine::list::Metrics::clone(&self) -> Self
+impl core::clone::TrivialClone for gs_engine::list::Metrics
+impl core::cmp::Eq for gs_engine::list::Metrics
+pub fn gs_engine::list::Metrics::assert_fields_are_eq(&self)
+impl core::cmp::PartialEq for gs_engine::list::Metrics
+pub fn gs_engine::list::Metrics::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gs_engine::list::Metrics
+pub fn gs_engine::list::Metrics::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gs_engine::list::Metrics
+impl core::marker::StructuralPartialEq for gs_engine::list::Metrics
+impl core::marker::Freeze for gs_engine::list::Metrics
+impl core::marker::Send for gs_engine::list::Metrics
+impl core::marker::Sync for gs_engine::list::Metrics
+impl core::marker::Unpin for gs_engine::list::Metrics
+impl core::marker::UnsafeUnpin for gs_engine::list::Metrics
+impl core::panic::unwind_safe::RefUnwindSafe for gs_engine::list::Metrics
+impl core::panic::unwind_safe::UnwindSafe for gs_engine::list::Metrics
+pub struct gs_engine::list::Candidate<'a, F: fgf::field::FieldBuffer>
+impl<'a, F: fgf::field::FieldBuffer> gs_engine::list::Candidate<'a, F>
+pub const fn gs_engine::list::Candidate<'a, F>::metrics(&self) -> gs_engine::list::Metrics
+pub const fn gs_engine::list::Candidate<'a, F>::polynomial(&self) -> &'a poly_ring::poly::dense::Polynomial<F>
+impl<'a, F: core::clone::Clone + fgf::field::FieldBuffer> core::clone::Clone for gs_engine::list::Candidate<'a, F>
+pub fn gs_engine::list::Candidate<'a, F>::clone(&self) -> Self
+impl<'a, F: core::fmt::Debug + fgf::field::FieldBuffer> core::fmt::Debug for gs_engine::list::Candidate<'a, F>
+pub fn gs_engine::list::Candidate<'a, F>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a, F: core::marker::Copy + fgf::field::FieldBuffer> core::marker::Copy for gs_engine::list::Candidate<'a, F>
+impl<'a, F> core::marker::Freeze for gs_engine::list::Candidate<'a, F> where &'a poly_ring::poly::dense::Polynomial<F>: core::marker::Freeze
+impl<'a, F> core::marker::Send for gs_engine::list::Candidate<'a, F> where &'a poly_ring::poly::dense::Polynomial<F>: core::marker::Send
+impl<'a, F> core::marker::Sync for gs_engine::list::Candidate<'a, F> where &'a poly_ring::poly::dense::Polynomial<F>: core::marker::Sync
+impl<'a, F> core::marker::Unpin for gs_engine::list::Candidate<'a, F> where &'a poly_ring::poly::dense::Polynomial<F>: core::marker::Unpin
+impl<'a, F> core::marker::UnsafeUnpin for gs_engine::list::Candidate<'a, F> where &'a poly_ring::poly::dense::Polynomial<F>: core::marker::UnsafeUnpin
+impl<'a, F> core::panic::unwind_safe::RefUnwindSafe for gs_engine::list::Candidate<'a, F> where &'a poly_ring::poly::dense::Polynomial<F>: core::panic::unwind_safe::RefUnwindSafe
+impl<'a, F> core::panic::unwind_safe::UnwindSafe for gs_engine::list::Candidate<'a, F> where &'a poly_ring::poly::dense::Polynomial<F>: core::panic::unwind_safe::UnwindSafe
+pub struct gs_engine::list::CandidateList<F: fgf::field::FieldBuffer>
+impl<F: fgf::field::FieldBuffer> gs_engine::list::CandidateList<F>
+pub fn gs_engine::list::CandidateList<F>::capacity(&self) -> usize
+pub fn gs_engine::list::CandidateList<F>::clear(&mut self)
+pub fn gs_engine::list::CandidateList<F>::get(&self, usize) -> core::option::Option<gs_engine::list::Candidate<'_, F>>
+pub const fn gs_engine::list::CandidateList<F>::is_empty(&self) -> bool
+pub fn gs_engine::list::CandidateList<F>::iter(&self) -> impl core::iter::traits::exact_size::ExactSizeIterator<Item = gs_engine::list::Candidate<'_, F>>
+pub const fn gs_engine::list::CandidateList<F>::len(&self) -> usize
+pub fn gs_engine::list::CandidateList<F>::with_capacity(usize, usize) -> core::result::Result<Self, gs_engine::error::Error>
+impl<F: core::clone::Clone + fgf::field::FieldBuffer> core::clone::Clone for gs_engine::list::CandidateList<F>
+pub fn gs_engine::list::CandidateList<F>::clone(&self) -> Self
+impl<F: core::fmt::Debug + fgf::field::FieldBuffer> core::fmt::Debug for gs_engine::list::CandidateList<F>
+pub fn gs_engine::list::CandidateList<F>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<F> core::marker::Freeze for gs_engine::list::CandidateList<F> where alloc::vec::Vec<poly_ring::poly::dense::Polynomial<F>>: core::marker::Freeze
+impl<F> core::marker::Send for gs_engine::list::CandidateList<F> where alloc::vec::Vec<poly_ring::poly::dense::Polynomial<F>>: core::marker::Send
+impl<F> core::marker::Sync for gs_engine::list::CandidateList<F> where alloc::vec::Vec<poly_ring::poly::dense::Polynomial<F>>: core::marker::Sync
+impl<F> core::marker::Unpin for gs_engine::list::CandidateList<F> where alloc::vec::Vec<poly_ring::poly::dense::Polynomial<F>>: core::marker::Unpin
+impl<F> core::marker::UnsafeUnpin for gs_engine::list::CandidateList<F> where alloc::vec::Vec<poly_ring::poly::dense::Polynomial<F>>: core::marker::UnsafeUnpin
+impl<F> core::panic::unwind_safe::RefUnwindSafe for gs_engine::list::CandidateList<F> where alloc::vec::Vec<poly_ring::poly::dense::Polynomial<F>>: core::panic::unwind_safe::RefUnwindSafe
+impl<F> core::panic::unwind_safe::UnwindSafe for gs_engine::list::CandidateList<F> where alloc::vec::Vec<poly_ring::poly::dense::Polynomial<F>>: core::panic::unwind_safe::UnwindSafe
+pub struct gs_engine::list::ExactScore
+impl gs_engine::list::ExactScore
+pub fn gs_engine::list::ExactScore::as_f64(&self) -> f64
+impl core::clone::Clone for gs_engine::list::ExactScore
+pub fn gs_engine::list::ExactScore::clone(&self) -> Self
+impl core::clone::TrivialClone for gs_engine::list::ExactScore
+impl core::cmp::Eq for gs_engine::list::ExactScore
+pub fn gs_engine::list::ExactScore::assert_fields_are_eq(&self)
+impl core::cmp::Ord for gs_engine::list::ExactScore
+pub fn gs_engine::list::ExactScore::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for gs_engine::list::ExactScore
+pub fn gs_engine::list::ExactScore::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for gs_engine::list::ExactScore
+pub fn gs_engine::list::ExactScore::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::default::Default for gs_engine::list::ExactScore
+pub fn gs_engine::list::ExactScore::default() -> Self
+impl core::fmt::Debug for gs_engine::list::ExactScore
+pub fn gs_engine::list::ExactScore::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gs_engine::list::ExactScore
+impl core::marker::StructuralPartialEq for gs_engine::list::ExactScore
+impl core::marker::Freeze for gs_engine::list::ExactScore
+impl core::marker::Send for gs_engine::list::ExactScore
+impl core::marker::Sync for gs_engine::list::ExactScore
+impl core::marker::Unpin for gs_engine::list::ExactScore
+impl core::marker::UnsafeUnpin for gs_engine::list::ExactScore
+impl core::panic::unwind_safe::RefUnwindSafe for gs_engine::list::ExactScore
+impl core::panic::unwind_safe::UnwindSafe for gs_engine::list::ExactScore
+pub mod gs_engine::params
+pub struct gs_engine::params::GsParams
+impl gs_engine::params::GsParams
+pub fn gs_engine::params::GsParams::bounds(&self) -> gs_engine::params::InterpolationBounds
+pub const fn gs_engine::params::GsParams::code_length(&self) -> usize
+pub const fn gs_engine::params::GsParams::dimension(&self) -> usize
+pub const fn gs_engine::params::GsParams::guaranteed_radius(&self) -> usize
+pub const fn gs_engine::params::GsParams::multiplicity(&self) -> usize
+pub fn gs_engine::params::GsParams::new(usize, usize, usize, usize, usize, usize, gs_engine::params::Limits) -> core::result::Result<Self, gs_engine::error::Error>
+pub const fn gs_engine::params::GsParams::radius(&self) -> usize
+pub fn gs_engine::params::GsParams::search(usize, usize, usize, gs_engine::params::Limits) -> core::result::Result<Self, gs_engine::error::Error>
+pub const fn gs_engine::params::GsParams::weighted_degree(&self) -> usize
+pub const fn gs_engine::params::GsParams::y_degree(&self) -> usize
+impl core::clone::Clone for gs_engine::params::GsParams
+pub fn gs_engine::params::GsParams::clone(&self) -> Self
+impl core::clone::TrivialClone for gs_engine::params::GsParams
+impl core::cmp::Eq for gs_engine::params::GsParams
+pub fn gs_engine::params::GsParams::assert_fields_are_eq(&self)
+impl core::cmp::PartialEq for gs_engine::params::GsParams
+pub fn gs_engine::params::GsParams::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gs_engine::params::GsParams
+pub fn gs_engine::params::GsParams::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gs_engine::params::GsParams
+impl core::marker::StructuralPartialEq for gs_engine::params::GsParams
+impl core::marker::Freeze for gs_engine::params::GsParams
+impl core::marker::Send for gs_engine::params::GsParams
+impl core::marker::Sync for gs_engine::params::GsParams
+impl core::marker::Unpin for gs_engine::params::GsParams
+impl core::marker::UnsafeUnpin for gs_engine::params::GsParams
+impl core::panic::unwind_safe::RefUnwindSafe for gs_engine::params::GsParams
+impl core::panic::unwind_safe::UnwindSafe for gs_engine::params::GsParams
+pub struct gs_engine::params::InterpolationBounds
+impl gs_engine::params::InterpolationBounds
+pub fn gs_engine::params::InterpolationBounds::for_cost(usize, usize, usize) -> core::result::Result<Self, gs_engine::error::Error>
+pub const fn gs_engine::params::InterpolationBounds::monomials(&self) -> usize
+pub fn gs_engine::params::InterpolationBounds::new(usize, usize, usize) -> Self
+pub const fn gs_engine::params::InterpolationBounds::weighted_degree(&self) -> usize
+pub const fn gs_engine::params::InterpolationBounds::y_degree(&self) -> usize
+pub const fn gs_engine::params::InterpolationBounds::y_weight(&self) -> usize
+impl core::clone::Clone for gs_engine::params::InterpolationBounds
+pub fn gs_engine::params::InterpolationBounds::clone(&self) -> Self
+impl core::clone::TrivialClone for gs_engine::params::InterpolationBounds
+impl core::cmp::Eq for gs_engine::params::InterpolationBounds
+pub fn gs_engine::params::InterpolationBounds::assert_fields_are_eq(&self)
+impl core::cmp::PartialEq for gs_engine::params::InterpolationBounds
+pub fn gs_engine::params::InterpolationBounds::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gs_engine::params::InterpolationBounds
+pub fn gs_engine::params::InterpolationBounds::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gs_engine::params::InterpolationBounds
+impl core::marker::StructuralPartialEq for gs_engine::params::InterpolationBounds
+impl core::marker::Freeze for gs_engine::params::InterpolationBounds
+impl core::marker::Send for gs_engine::params::InterpolationBounds
+impl core::marker::Sync for gs_engine::params::InterpolationBounds
+impl core::marker::Unpin for gs_engine::params::InterpolationBounds
+impl core::marker::UnsafeUnpin for gs_engine::params::InterpolationBounds
+impl core::panic::unwind_safe::RefUnwindSafe for gs_engine::params::InterpolationBounds
+impl core::panic::unwind_safe::UnwindSafe for gs_engine::params::InterpolationBounds
+pub struct gs_engine::params::Limits
+impl gs_engine::params::Limits
+pub const fn gs_engine::params::Limits::max_coefficient_bytes(&self) -> usize
+pub const fn gs_engine::params::Limits::max_constraints(&self) -> usize
+pub const fn gs_engine::params::Limits::max_multiplicity(&self) -> usize
+pub const fn gs_engine::params::Limits::max_output_roots(&self) -> usize
+pub const fn gs_engine::params::Limits::max_root_work_items(&self) -> usize
+pub const fn gs_engine::params::Limits::max_scratch_bytes(&self) -> usize
+pub const fn gs_engine::params::Limits::max_y_degree(&self) -> usize
+pub const fn gs_engine::params::Limits::new(usize, usize, usize, usize, usize, usize, usize) -> Self
+impl core::clone::Clone for gs_engine::params::Limits
+pub fn gs_engine::params::Limits::clone(&self) -> Self
+impl core::clone::TrivialClone for gs_engine::params::Limits
+impl core::cmp::Eq for gs_engine::params::Limits
+pub fn gs_engine::params::Limits::assert_fields_are_eq(&self)
+impl core::cmp::PartialEq for gs_engine::params::Limits
+pub fn gs_engine::params::Limits::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gs_engine::params::Limits
+pub fn gs_engine::params::Limits::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gs_engine::params::Limits
+impl core::marker::StructuralPartialEq for gs_engine::params::Limits
+impl core::marker::Freeze for gs_engine::params::Limits
+impl core::marker::Send for gs_engine::params::Limits
+impl core::marker::Sync for gs_engine::params::Limits
+impl core::marker::Unpin for gs_engine::params::Limits
+impl core::marker::UnsafeUnpin for gs_engine::params::Limits
+impl core::panic::unwind_safe::RefUnwindSafe for gs_engine::params::Limits
+impl core::panic::unwind_safe::UnwindSafe for gs_engine::params::Limits
+pub struct gs_engine::params::Resources
+impl gs_engine::params::Resources
+pub const fn gs_engine::params::Resources::coefficient_bytes(&self) -> usize
+pub const fn gs_engine::params::Resources::constraints(&self) -> usize
+pub const fn gs_engine::params::Resources::max_candidates(&self) -> usize
+pub const fn gs_engine::params::Resources::monomials(&self) -> usize
+pub const fn gs_engine::params::Resources::scratch_bytes(&self) -> usize
+impl core::clone::Clone for gs_engine::params::Resources
+pub fn gs_engine::params::Resources::clone(&self) -> Self
+impl core::clone::TrivialClone for gs_engine::params::Resources
+impl core::cmp::Eq for gs_engine::params::Resources
+pub fn gs_engine::params::Resources::assert_fields_are_eq(&self)
+impl core::cmp::PartialEq for gs_engine::params::Resources
+pub fn gs_engine::params::Resources::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gs_engine::params::Resources
+pub fn gs_engine::params::Resources::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gs_engine::params::Resources
+impl core::marker::StructuralPartialEq for gs_engine::params::Resources
+impl core::marker::Freeze for gs_engine::params::Resources
+impl core::marker::Send for gs_engine::params::Resources
+impl core::marker::Sync for gs_engine::params::Resources
+impl core::marker::Unpin for gs_engine::params::Resources
+impl core::marker::UnsafeUnpin for gs_engine::params::Resources
+impl core::panic::unwind_safe::RefUnwindSafe for gs_engine::params::Resources
+impl core::panic::unwind_safe::UnwindSafe for gs_engine::params::Resources
+# external re-exports
