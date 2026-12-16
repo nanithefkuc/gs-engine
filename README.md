@@ -33,25 +33,25 @@ Generic-field genus-zero algebraic list-decoding engine in `#![no_std]` plus
 
 ## Installation
 
-The minimum supported Rust version is **1.93** (edition 2024). Pin matching
-ecosystem releases to share one `fgf` field type across crates:
+The minimum supported Rust version is **1.93** (edition 2024). Use compatible
+ecosystem releases so Cargo shares one `fgf` field type across crates:
 
 ```toml
 [dependencies]
-gs-engine = "=0.2.0"
-fgf = "=4.5.0"
-poly-ring = "=2.3.0"
-butterfly-fft = "=2.0.7"
-softmetric = "=0.1.0"
+gs-engine = "0.2.0"
+fgf = "4.5.0"
+poly-ring = "2.3.0"
+butterfly-fft = "2.0.7"
+softmetric = "0.1.0"
 ```
 
 For portable `no_std` + `alloc` builds without `std` or SIMD dispatch:
 
 ```toml
 [dependencies]
-gs-engine = { version = "=0.2.0", default-features = false }
-fgf = { version = "=4.5.0", default-features = false, features = ["alloc"] }
-poly-ring = { version = "=2.3.0", default-features = false, features = ["fft"] }
+gs-engine = { version = "0.2.0", default-features = false }
+fgf = { version = "4.5.0", default-features = false, features = ["alloc"] }
+poly-ring = { version = "2.3.0", default-features = false, features = ["fft"] }
 ```
 
 ## Examples
