@@ -1,1129 +1,1159 @@
+//! Triangular interpolation module reduction via `polymat::ReductionWorkspace`.
+
 use alloc::vec::Vec;
 
-use fgf::field::Elem;
-use fgf::kernel::FieldKernels;
-use fgf::ops;
-use polymat::{PopovLeadingTerm, WeakPopovBasis, WeakPopovScratch, weak_popov_basis_scratch};
+use fgf::{Elem, FieldBuffer, FieldElem};
+use poly_ring::poly::{Polynomial, binomial};
+use polymat::{MatrixError, PolynomialMatrix, ReductionWorkspace};
 
-use crate::{ConfigError, GsParameters};
-use poly_ring::{BivariatePolynomial, Polynomial};
+use crate::domain::{GeometryScratch, PreparedGeometry};
+use crate::error::Error;
+use crate::geometry::{checked_add, checked_mul, checked_triangular};
+use crate::interpolation::MatrixView;
+use crate::params::InterpolationBounds;
 
-use super::{
-    InterpolationError, InterpolationPlan, ReencodePlan, binomial_odd, validate_inputs,
-    validate_result,
-};
+use super::layers::LayerPlan;
 
-/// Code-length crossover at or above which weak-Popov module interpolation is
-/// chosen over iterative Kötter. See `BENCHMARKS.md`.
-pub const MODULE_INTERPOLATION_CROSSOVER: usize = 8;
-
-/// Reusable received-interpolant, power, packed-basis, and reduction storage for
-/// the weak-Popov module interpolation backend.
-pub struct ModuleScratch<F: FieldKernels> {
-    received: Polynomial<F>,
-    received_powers: Vec<Polynomial<F>>,
-    product: Polynomial<F>,
-    basis: ModuleSlab<F>,
-    reduction: WeakPopovScratch,
-    /// Packed received evaluations for the inverse-transform path.
-    transform_rows: Vec<u8>,
-    /// Novel-to-monomial conversion scratch for the inverse-transform path.
-    conversion: Vec<u8>,
+/// Reusable scratch storage for general triangular and uniform module interpolation.
+#[derive(Debug)]
+pub(crate) struct ModuleScratch<F: FieldBuffer> {
+    layers: LayerPlan<F>,
+    mat: Option<PolynomialMatrix<F>>,
+    reduction: ReductionWorkspace<F>,
+    shifts: Vec<usize>,
+    poly_row: Vec<Polynomial<F>>,
+    next_row: Vec<Polynomial<F>>,
+    temp: Polynomial<F>,
+    g_powers: Vec<Polynomial<F>>,
+    neg_r_powers: Vec<Polynomial<F>>,
 }
 
-struct ModuleSlab<F: FieldKernels> {
-    coefficients: Vec<u8>,
-    degrees: Vec<Option<usize>>,
-    leading: Vec<Option<PopovLeadingTerm>>,
-    rows: usize,
-    columns: usize,
-    x_capacity: usize,
-    field: core::marker::PhantomData<F>,
+impl<F: FieldBuffer> Default for ModuleScratch<F> {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
-impl<F: FieldKernels> ModuleSlab<F> {
-    const fn new() -> Self {
+impl<F: FieldBuffer> ModuleScratch<F> {
+    /// Construct empty reusable module interpolation scratch.
+    #[must_use]
+    pub(crate) fn new() -> Self {
         Self {
-            coefficients: Vec::new(),
-            degrees: Vec::new(),
-            leading: Vec::new(),
-            rows: 0,
-            columns: 0,
-            x_capacity: 0,
-            field: core::marker::PhantomData,
+            layers: LayerPlan::new(),
+            mat: None,
+            reduction: ReductionWorkspace::new(),
+            shifts: Vec::new(),
+            poly_row: Vec::new(),
+            next_row: Vec::new(),
+            temp: Polynomial::zero(),
+            g_powers: Vec::new(),
+            neg_r_powers: Vec::new(),
         }
     }
+}
 
-    fn prepare(&mut self, parameters: GsParameters) -> Result<(), ConfigError> {
-        let rows = parameters
-            .y_degree()
-            .checked_add(1)
-            .ok_or(ConfigError::GeometryOverflow {
-                context: "interpolation module row count",
-            })?;
-        // A weak-Popov update cannot increase a row's shifted leading degree:
-        // every shifted pivot term is bounded by the target leading term it
-        // cancels. The largest initial shifted degree is therefore a bound on
-        // every X degree reached during reduction.
-        let code_length = parameters.code_length();
-        let multiplicity = parameters.multiplicity();
-        let y_degree = parameters.y_degree();
-        let max_degree = parameters.max_degree();
-        let low_row_bound =
-            code_length
-                .checked_mul(multiplicity)
-                .ok_or(ConfigError::GeometryOverflow {
-                    context: "interpolation module low-row X capacity",
-                })?;
-        let high_row_bound = code_length
-            .checked_sub(1)
-            .and_then(|degree| degree.checked_mul(multiplicity))
-            .and_then(|base| {
-                y_degree
-                    .checked_sub(multiplicity)
-                    .and_then(|tail| tail.checked_mul(max_degree))
-                    .and_then(|tail| base.checked_add(tail))
-            })
-            .ok_or(ConfigError::GeometryOverflow {
-                context: "interpolation module high-row X capacity",
-            })?;
-        let x_capacity = low_row_bound.max(high_row_bound).checked_add(1).ok_or(
-            ConfigError::GeometryOverflow {
-                context: "interpolation module X capacity",
-            },
-        )?;
-        let columns = rows;
-        let column_count = rows
-            .checked_mul(columns)
-            .ok_or(ConfigError::GeometryOverflow {
-                context: "interpolation module slab columns",
-            })?;
-        let coefficient_count =
-            column_count
-                .checked_mul(x_capacity)
-                .ok_or(ConfigError::GeometryOverflow {
-                    context: "interpolation module slab coefficients",
-                })?;
-        let byte_count =
-            coefficient_count
-                .checked_mul(F::BYTES)
-                .ok_or(ConfigError::GeometryOverflow {
-                    context: "interpolation module slab bytes",
-                })?;
+/// Interpolate a minimal `(1, y_weight)`-weighted-degree bivariate polynomial
+/// satisfying the general CSR multiplicity `matrix` under `bounds`.
+///
+/// Leaves `output_rows` unchanged if `InsufficientInterpolationSpace` is
+/// returned before extraction.
+///
+/// # Errors
+///
+/// Returns [`Error::InsufficientInterpolationSpace`], [`Error::GeometryOverflow`],
+/// or [`Error::ReserveFailed`].
+///
+/// # Panics
+///
+/// Panics if `matrix.rows() != geometry.len()` or `geometry.len() == 0`.
+#[track_caller]
+pub(crate) fn interpolate_module_into<F: FieldBuffer>(
+    geometry: &PreparedGeometry<F>,
+    geom_scratch: &mut GeometryScratch<F>,
+    matrix: MatrixView<'_, F>,
+    bounds: InterpolationBounds,
+    scratch: &mut ModuleScratch<F>,
+    output_rows: &mut Vec<Polynomial<F>>,
+) -> Result<usize, Error> {
+    let n = geometry.len();
+    assert_eq!(
+        matrix.rows(),
+        n,
+        "interpolate_module_into: matrix rows {} do not match domain length {n}",
+        matrix.rows()
+    );
+    assert!(
+        n > 0,
+        "interpolate_module_into: evaluation domain must be non-empty"
+    );
 
-        resize_zeroed(
-            &mut self.coefficients,
-            byte_count,
-            "interpolation module coefficient slab",
-        )?;
-        resize_zeroed(
-            &mut self.degrees,
-            column_count,
-            "interpolation module degree metadata",
-        )?;
-        resize_zeroed(
-            &mut self.leading,
-            rows,
-            "interpolation module leading metadata",
-        )?;
-        self.coefficients.fill(0);
-        self.degrees.fill(None);
-        self.leading.fill(None);
-        self.rows = rows;
-        self.columns = columns;
-        self.x_capacity = x_capacity;
-        Ok(())
+    let l = bounds.y_degree();
+    let w = bounds.y_weight();
+    let dim = checked_add(l, 1, "interpolation module dimension")?;
+
+    let ModuleScratch {
+        layers,
+        mat,
+        reduction,
+        shifts,
+        poly_row,
+        next_row,
+        temp,
+        ..
+    } = scratch;
+
+    layers.decompose(geometry, geom_scratch, matrix, l)?;
+
+    // Check analytical lower bound: any nonzero Q of Y-degree d <= l has deg(q_d) >= deg(G_d).
+    let mut min_possible_deg = u128::MAX;
+    for d in 0..=l {
+        let g_deg = layers.g_poly(d).degree().unwrap_or(0) as u128;
+        let cand = (d as u128) * (w as u128) + g_deg;
+        min_possible_deg = min_possible_deg.min(cand);
+    }
+    if min_possible_deg > bounds.weighted_degree() as u128 {
+        return Err(Error::InsufficientInterpolationSpace {
+            monomials: bounds.monomials(),
+            constraints: matrix.cost(),
+        });
     }
 
-    fn retained_bytes(&self) -> usize {
-        self.coefficients.capacity()
-            + self.degrees.capacity() * core::mem::size_of::<Option<usize>>()
-            + self.leading.capacity() * core::mem::size_of::<Option<PopovLeadingTerm>>()
+    prepare_shifts(shifts, dim, w)?;
+    ensure_poly_vec(poly_row, dim, "module generator polynomial row")?;
+    ensure_poly_vec(next_row, dim, "module generator next polynomial row")?;
+    let matrix_ref = prepare_matrix(mat, dim)?;
+
+    assemble_triangular_generators(matrix_ref, layers, poly_row, next_row, temp, l)?;
+
+    let best_deg = reduce_and_extract(
+        matrix_ref,
+        shifts,
+        reduction,
+        bounds,
+        matrix.cost(),
+        output_rows,
+    )?;
+    debug_assert!(
+        crate::interpolation::verify::verify_hasse_rows(output_rows, geometry.points(), matrix)
+            .expect("verified module points and matrix geometry")
+    );
+    debug_assert_eq!(
+        crate::interpolation::verify::actual_weighted_degree(output_rows, bounds.y_weight()),
+        Some(best_deg)
+    );
+    Ok(best_deg)
+}
+
+fn assemble_triangular_generators<F: FieldBuffer>(
+    matrix_ref: &mut PolynomialMatrix<F>,
+    layers: &LayerPlan<F>,
+    poly_row: &mut Vec<Polynomial<F>>,
+    next_row: &mut Vec<Polynomial<F>>,
+    temp: &mut Polynomial<F>,
+    l: usize,
+) -> Result<(), Error> {
+    // j = 0: B_0(X, Y) = G_0(X).
+    poly_row[0].set_coefficient(0, Elem::<F>::ONE)?;
+    let g_0 = layers.g_poly(0);
+    if !g_0.is_zero() {
+        matrix_ref
+            .assign_entry(0, 0, g_0)
+            .map_err(|e| map_matrix_error::<F>(&e))?;
     }
 
-    fn column_index(&self, row: usize, column: usize) -> usize {
-        row * self.columns + column
-    }
+    for j in 1..=l {
+        let r_j = layers.r_poly(j - 1);
+        if r_j.is_zero() {
+            next_row[0].set_zero();
+            for b in 1..=j {
+                next_row[b].assign_packed(poly_row[b - 1].as_packed())?;
+            }
+        } else {
+            if poly_row[0].is_zero() {
+                next_row[0].set_zero();
+            } else {
+                r_j.multiply_into(&poly_row[0], &mut next_row[0])?;
+                next_row[0].negate_assign();
+            }
+            for b in 1..j {
+                next_row[b].assign_packed(poly_row[b - 1].as_packed())?;
+                if !poly_row[b].is_zero() {
+                    r_j.multiply_into(&poly_row[b], temp)?;
+                    next_row[b].sub_assign(temp)?;
+                }
+            }
+            next_row[j].assign_packed(poly_row[j - 1].as_packed())?;
+        }
+        core::mem::swap(poly_row, next_row);
 
-    fn column_byte_offset(&self, row: usize, column: usize) -> usize {
-        self.column_index(row, column) * self.x_capacity * F::BYTES
+        let g_j = layers.g_poly(j);
+        if g_j.is_one() {
+            for (b, entry) in poly_row.iter().enumerate().take(j + 1) {
+                if !entry.is_zero() {
+                    matrix_ref
+                        .assign_entry(j, b, entry)
+                        .map_err(|e| map_matrix_error::<F>(&e))?;
+                }
+            }
+        } else {
+            for (b, entry) in poly_row.iter().enumerate().take(j) {
+                if !entry.is_zero() {
+                    g_j.multiply_into(entry, temp)?;
+                    matrix_ref
+                        .assign_entry(j, b, temp)
+                        .map_err(|e| map_matrix_error::<F>(&e))?;
+                }
+            }
+            matrix_ref
+                .assign_entry(j, j, g_j)
+                .map_err(|e| map_matrix_error::<F>(&e))?;
+        }
     }
+    Ok(())
+}
 
-    fn set_column(
-        &mut self,
-        row: usize,
-        column: usize,
-        polynomial: &Polynomial<F>,
-    ) -> Result<(), ConfigError> {
-        if polynomial.coefficient_count() > self.x_capacity {
-            return Err(ConfigError::ResourceLimitExceeded {
-                resource: "interpolation module X coefficients",
-                required: polynomial.coefficient_count(),
-                limit: self.x_capacity,
+/// Interpolate a minimal `(1, y_weight)`-weighted-degree bivariate polynomial for
+/// uniform `(points[i], received[i], multiplicity)` constraints via the
+/// Lee–O'Sullivan module basis.
+///
+/// Leaves `output_rows` unchanged if `InsufficientInterpolationSpace` is
+/// returned before extraction.
+///
+/// # Errors
+///
+/// Returns [`Error::InsufficientInterpolationSpace`], [`Error::GeometryOverflow`],
+/// or [`Error::ReserveFailed`].
+///
+/// # Panics
+///
+/// Panics if `received.len() != geometry.len()` or `geometry.len() == 0`.
+#[track_caller]
+pub(crate) fn interpolate_uniform_module_into<F: FieldBuffer>(
+    geometry: &PreparedGeometry<F>,
+    geom_scratch: &mut GeometryScratch<F>,
+    received: &[Elem<F>],
+    multiplicity: usize,
+    bounds: InterpolationBounds,
+    scratch: &mut ModuleScratch<F>,
+    output_rows: &mut Vec<Polynomial<F>>,
+) -> Result<usize, Error> {
+    let n = geometry.len();
+    assert_eq!(
+        received.len(),
+        n,
+        "interpolate_uniform_module_into: received length {} does not match domain length {n}",
+        received.len()
+    );
+    assert!(
+        n > 0,
+        "interpolate_uniform_module_into: evaluation domain must be non-empty"
+    );
+
+    let l = bounds.y_degree();
+    let w = bounds.y_weight();
+    let dim = checked_add(l, 1, "interpolation module dimension")?;
+    let constraints = checked_mul(
+        n,
+        checked_triangular(multiplicity, "uniform constraints")?,
+        "uniform constraints",
+    )?;
+
+    if multiplicity > l {
+        let end_0 = (n as u128) * (multiplicity as u128);
+        let end_l = (l as u128) * (w as u128) + (n as u128) * ((multiplicity - l) as u128);
+        if end_0.min(end_l) > bounds.weighted_degree() as u128 {
+            return Err(Error::InsufficientInterpolationSpace {
+                monomials: bounds.monomials(),
+                constraints,
             });
         }
-        let start = self.column_byte_offset(row, column);
-        let source = polynomial.as_packed();
-        self.coefficients[start..start + source.len()].copy_from_slice(source);
-        let index = self.column_index(row, column);
-        self.degrees[index] = polynomial.degree();
-        Ok(())
     }
 
-    fn recompute_leading(
-        &mut self,
-        row: usize,
-        shifts: &[usize],
-    ) -> Result<(), InterpolationError> {
-        let mut leading = None;
-        for (column, &shift) in shifts.iter().enumerate() {
-            let Some(degree) = self.degrees[self.column_index(row, column)] else {
-                continue;
-            };
-            let shifted_degree = degree
-                .checked_add(shift)
-                .ok_or(polymat::ReduceError::DegreeOverflow { degree, shift })?;
-            let candidate = PopovLeadingTerm {
-                degree,
-                column,
-                shifted_degree,
-            };
-            if leading.is_none_or(|current: PopovLeadingTerm| {
-                (candidate.shifted_degree, candidate.column)
-                    > (current.shifted_degree, current.column)
-            }) {
-                leading = Some(candidate);
-            }
-        }
-        self.leading[row] = leading;
-        Ok(())
+    let s_plus_1 = checked_add(multiplicity, 1, "uniform module G powers")?;
+    let max_r_pow = multiplicity.min(l);
+    let max_r_plus_1 = checked_add(max_r_pow, 1, "uniform module R powers")?;
+
+    let ModuleScratch {
+        mat,
+        reduction,
+        shifts,
+        temp,
+        g_powers,
+        neg_r_powers,
+        ..
+    } = scratch;
+
+    prepare_shifts(shifts, dim, w)?;
+    ensure_poly_vec(g_powers, s_plus_1, "uniform module G powers")?;
+    ensure_poly_vec(neg_r_powers, max_r_plus_1, "uniform module R powers")?;
+
+    if multiplicity >= 1 {
+        g_powers[1].assign_packed(geometry.vanishing().as_packed())?;
     }
+    fill_powers_from_one(g_powers, multiplicity)?;
 
-    fn recompute_degree(&mut self, row: usize, column: usize, maximum: usize) {
-        let start = self.column_byte_offset(row, column);
-        let bytes = &self.coefficients[start..start + self.x_capacity * F::BYTES];
-        let degree = (0..maximum).rev().find(|&degree| {
-            let offset = degree * F::BYTES;
-            !F::decode(&bytes[offset..offset + F::BYTES]).is_zero()
-        });
-        let index = self.column_index(row, column);
-        self.degrees[index] = degree;
+    if max_r_pow >= 1 {
+        geometry.interpolate_into(received, geom_scratch, &mut neg_r_powers[1])?;
+        neg_r_powers[1].negate_assign();
     }
+    fill_powers_from_one(neg_r_powers, max_r_pow)?;
 
-    fn materialize(
-        &self,
-        row: usize,
-        output: &mut BivariatePolynomial<F>,
-    ) -> Result<(), InterpolationError> {
-        // Bulk ingress: validated, capacity-reusing, and normalized on
-        // return. The mapped range is cloneable and exact-size; columns
-        // without a recorded degree contribute empty rows.
-        output
-            .assign_y_coefficients_packed((0..self.columns).map(|column| {
-                match self.degrees[self.column_index(row, column)] {
-                    Some(degree) => {
-                        let byte_count = (degree + 1) * F::BYTES;
-                        let start = self.column_byte_offset(row, column);
-                        &self.coefficients[start..start + byte_count]
-                    }
-                    None => &[],
-                }
-            }))
-            .map_err(InterpolationError::from)
-    }
-}
-
-impl<F: FieldKernels> ModuleScratch<F> {
-    /// Construct empty reusable module-interpolation scratch.
-    #[must_use]
-    pub const fn new() -> Self {
-        Self {
-            received: Polynomial::zero(),
-            received_powers: Vec::new(),
-            product: Polynomial::zero(),
-            basis: ModuleSlab::new(),
-            reduction: WeakPopovScratch::new(),
-            transform_rows: Vec::new(),
-            conversion: Vec::new(),
-        }
-    }
-
-    /// Retained packed-basis, metadata, power, and reduction capacity in bytes.
-    #[must_use]
-    pub fn capacity(&self) -> usize {
-        self.basis.retained_bytes()
-            + self.received.retained_capacity_bytes()
-            + self.product.retained_capacity_bytes()
-            + self
-                .received_powers
-                .iter()
-                .map(Polynomial::retained_capacity_bytes)
-                .sum::<usize>()
-            + self.received_powers.capacity() * core::mem::size_of::<Polynomial<F>>()
-            + self.reduction.retained_bytes()
-            + self.transform_rows.capacity()
-            + self.conversion.capacity()
-    }
-
-    /// Pre-size the transform scratch buffers for a domain of `size` points.
-    pub(crate) fn reserve_transform(&mut self, size: usize) -> Result<(), ConfigError> {
-        use butterfly_fft::basis::conversion_scratch_elements;
-
-        let row_len = F::BYTES;
-        let evaluation_bytes = size
-            .checked_mul(row_len)
-            .ok_or(ConfigError::GeometryOverflow {
-                context: "transform interpolation rows",
-            })?;
-        let conversion_bytes = conversion_scratch_elements(size)
-            .checked_mul(row_len)
-            .ok_or(ConfigError::GeometryOverflow {
-                context: "transform interpolation conversion",
-            })?;
-        resize_zeroed(
-            &mut self.transform_rows,
-            evaluation_bytes,
-            "transform received rows",
-        )?;
-        resize_zeroed(
-            &mut self.conversion,
-            conversion_bytes,
-            "transform received conversion",
-        )?;
-        Ok(())
-    }
-}
-
-impl<F: FieldKernels> Default for ModuleScratch<F> {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-/// Construct an interpolation polynomial by reducing the Guruswami–Sudan
-/// interpolation module to weak Popov form.
-pub fn interpolate_module<F: butterfly_fft::kernel::ButterflyKernels>(
-    parameters: GsParameters,
-    points: &[F::Elem],
-    values: &[F::Elem],
-) -> Result<BivariatePolynomial<F>, InterpolationError> {
-    let plan = InterpolationPlan::new(parameters, points)?;
-    let mut scratch = ModuleScratch::new();
-    let mut output = BivariatePolynomial::zero();
-    interpolate_module_into(
-        parameters,
-        points,
-        values,
-        &plan,
-        None,
-        &mut scratch,
-        &mut output,
-    )?;
-    Ok(output)
-}
-
-/// Reduce the interpolation module into reusable `output` storage, recycling the
-/// packed basis and `R` powers held by `scratch` and the plan-owned invariants.
-///
-/// When `domain` is `Some` and the plan selected the transform strategy, the
-/// received word is interpolated by an inverse `butterfly-fft` transform plus
-/// novel-to-monomial conversion (`O(n log n)`) instead of incremental Newton
-/// interpolation (`O(n²)`).
-pub fn interpolate_module_into<F: butterfly_fft::kernel::ButterflyKernels>(
-    parameters: GsParameters,
-    points: &[F::Elem],
-    values: &[F::Elem],
-    plan: &InterpolationPlan<F>,
-    domain: Option<&crate::domain::EvaluationDomain<F>>,
-    scratch: &mut ModuleScratch<F>,
-    output: &mut BivariatePolynomial<F>,
-) -> Result<(), InterpolationError> {
-    validate_inputs(parameters, points, values)?;
-    match (plan.strategy, domain) {
-        (crate::interpolation::plan::DomainStrategy::Transform, Some(domain)) => {
-            interpolate_received_transform::<F>(
-                domain,
-                values,
-                &mut scratch.transform_rows,
-                &mut scratch.conversion,
-                &mut scratch.received,
-            )?;
-        }
-        _ => {
-            interpolate_received_into(
-                points,
-                values,
-                &plan.newton_partials,
-                &plan.newton_denominators,
-                &mut scratch.received,
-            )?;
-        }
-    }
-    let multiplicity = parameters.multiplicity();
-    fill_polynomial_powers(
-        &scratch.received,
+    let matrix_ref = prepare_matrix(mat, dim)?;
+    assemble_uniform_generators(
+        matrix_ref,
+        g_powers,
+        neg_r_powers,
+        temp,
         multiplicity,
-        &mut scratch.received_powers,
+        l,
+        dim,
     )?;
 
-    scratch.basis.prepare(parameters)?;
-    for row in 0..scratch.basis.rows {
-        module_row_into(
-            row,
-            multiplicity,
-            &scratch.received_powers,
-            &plan.vanishing_powers,
-            &mut scratch.product,
-            &mut scratch.basis,
-        )?;
-        scratch.basis.recompute_leading(row, &plan.column_shifts)?;
-    }
-
-    weak_popov_basis_scratch::<F, _>(
-        &mut scratch.basis,
-        &plan.column_shifts,
-        &mut scratch.reduction,
+    let best_deg = reduce_and_extract(
+        matrix_ref,
+        shifts,
+        reduction,
+        bounds,
+        constraints,
+        output_rows,
     )?;
-
-    let mut selected: Option<(usize, (usize, usize))> = None;
-    for (row, leading) in scratch.basis.leading.iter().copied().enumerate() {
-        let Some(leading) = leading else {
-            continue;
-        };
-        if leading.shifted_degree > parameters.weighted_degree() {
-            continue;
-        }
-        let key = (leading.shifted_degree, leading.column);
-        if selected.is_none_or(|(_, selected_key)| key < selected_key) {
-            selected = Some((row, key));
-        }
-    }
-    let row = selected
-        .map(|(row, _)| row)
-        .ok_or(InterpolationError::InvalidResult {
-            reason: "reduced interpolation module has no row within the weighted-degree bound",
-        })?;
-    scratch.basis.materialize(row, output)?;
-    validate_result(parameters, points, values, output)?;
-    Ok(())
+    debug_assert!(
+        crate::interpolation::verify::verify_hasse_uniform(
+            output_rows,
+            geometry.points(),
+            received,
+            multiplicity
+        )
+        .expect("verified uniform module points and received geometry")
+    );
+    debug_assert_eq!(
+        crate::interpolation::verify::actual_weighted_degree(output_rows, bounds.y_weight()),
+        Some(best_deg)
+    );
+    Ok(best_deg)
 }
 
-/// Interpolate a received word through the inverse `butterfly-fft` transform.
-///
-/// Packs received values into byte rows, executes the inverse transform and
-/// novel-to-monomial conversion in place, then reads the monomial coefficients
-/// back into the `received` polynomial. Allocation-free once `transform_rows`
-/// and `conversion` are sized for the domain.
-fn interpolate_received_transform<F: butterfly_fft::kernel::ButterflyKernels>(
-    domain: &crate::domain::EvaluationDomain<F>,
-    values: &[F::Elem],
-    transform_rows: &mut Vec<u8>,
-    conversion: &mut Vec<u8>,
-    received: &mut Polynomial<F>,
-) -> Result<(), InterpolationError> {
-    use butterfly_fft::basis::{conversion_scratch_elements, interpolate_bytes_scratch};
-
-    let plan = domain
-        .transform_plan()
-        .ok_or(InterpolationError::InvalidResult {
-            reason: "transform strategy selected without a transform plan",
-        })?;
-    let size = plan.size();
-    debug_assert_eq!(size, values.len());
-
-    let row_len = F::BYTES;
-    let evaluation_bytes = size
-        .checked_mul(row_len)
-        .ok_or(ConfigError::GeometryOverflow {
-            context: "transform received interpolation bytes",
-        })?;
-    let conversion_bytes = conversion_scratch_elements(size)
-        .checked_mul(row_len)
-        .ok_or(ConfigError::GeometryOverflow {
-            context: "transform received conversion bytes",
-        })?;
-    resize_zeroed(transform_rows, evaluation_bytes, "transform received rows")?;
-    resize_zeroed(
-        conversion,
-        conversion_bytes,
-        "transform received conversion",
-    )?;
-
-    for (point, &value) in values.iter().enumerate() {
-        let start = point * row_len;
-        F::encode(&mut transform_rows[start..start + row_len], value);
-    }
-
-    interpolate_bytes_scratch::<F>(
-        &mut transform_rows[..evaluation_bytes],
-        row_len,
-        plan,
-        &mut conversion[..conversion_bytes],
-    )
-    .map_err(InterpolationError::from)?;
-
-    // The transform output is already packed field elements in low-to-high
-    // monomial order, so assign_packed reuses it without an intermediate Vec.
-    received.assign_packed(&transform_rows[..evaluation_bytes])?;
-    Ok(())
-}
-
-fn interpolate_received_into<F: FieldKernels>(
-    points: &[F::Elem],
-    values: &[F::Elem],
-    newton_partials: &[Polynomial<F>],
-    newton_denominators: &[F::Elem],
-    received: &mut Polynomial<F>,
-) -> Result<(), InterpolationError> {
-    debug_assert_eq!(newton_partials.len(), points.len());
-    debug_assert_eq!(newton_denominators.len(), points.len());
-    received.set_zero();
-    for index in 0..points.len() {
-        let discrepancy = values[index].add(received.evaluate(points[index]));
-        let coefficient = discrepancy.mul(newton_denominators[index]);
-        received.add_scaled_assign(coefficient, &newton_partials[index])?;
-    }
-    Ok(())
-}
-
-fn fill_polynomial_powers<F: FieldKernels>(
-    polynomial: &Polynomial<F>,
-    maximum: usize,
-    powers: &mut Vec<Polynomial<F>>,
-) -> Result<(), InterpolationError> {
-    let count = maximum
-        .checked_add(1)
-        .ok_or(ConfigError::GeometryOverflow {
-            context: "interpolation module power count",
-        })?;
-    if powers.capacity() < count {
-        powers
-            .try_reserve(count - powers.len())
-            .map_err(|_| ConfigError::AllocationFailed {
-                context: "interpolation module powers",
-                elements: count,
-                element_size: core::mem::size_of::<Polynomial<F>>(),
-            })?;
-    }
-    while powers.len() < count {
-        powers.push(Polynomial::zero());
-    }
-    powers[0].assign_coefficients(&[F::Elem::ONE])?;
-    for exponent in 1..=maximum {
-        let (previous, current) = powers.split_at_mut(exponent);
-        previous[exponent - 1].multiply_into(polynomial, &mut current[0])?;
-    }
-    Ok(())
-}
-
-fn module_row_into<F: FieldKernels>(
-    row: usize,
-    multiplicity: usize,
-    received_powers: &[Polynomial<F>],
-    vanishing_powers: &[Polynomial<F>],
-    product: &mut Polynomial<F>,
-    basis: &mut ModuleSlab<F>,
-) -> Result<(), InterpolationError> {
-    if row < multiplicity {
-        let vanishing = &vanishing_powers[multiplicity - row];
-        for y in 0..=row {
-            if binomial_odd(row, y) {
-                received_powers[row - y].multiply_into(vanishing, product)?;
-                basis.set_column(row, y, product)?;
-            }
-        }
-    } else {
-        let shift = row - multiplicity;
-        for y in 0..=multiplicity {
-            if binomial_odd(multiplicity, y) {
-                basis.set_column(row, shift + y, &received_powers[multiplicity - y])?;
-            }
-        }
-    }
-    Ok(())
-}
-
-impl<F: FieldKernels> WeakPopovBasis<F> for ModuleSlab<F> {
-    type Error = InterpolationError;
-
-    fn row_count(&self) -> usize {
-        self.rows
-    }
-
-    fn column_count(&self, _row: usize) -> usize {
-        self.columns
-    }
-
-    fn degree(&self, row: usize, column: usize) -> Option<usize> {
-        self.degrees[self.column_index(row, column)]
-    }
-
-    fn coefficient(&self, row: usize, column: usize, degree: usize) -> F::Elem {
-        if degree >= self.x_capacity {
-            return F::Elem::ZERO;
-        }
-        let start = self.column_byte_offset(row, column) + degree * F::BYTES;
-        F::decode(&self.coefficients[start..start + F::BYTES])
-    }
-
-    fn leading_term(
-        &self,
-        row: usize,
-        _shifts: &[usize],
-    ) -> Result<Option<PopovLeadingTerm>, Self::Error> {
-        Ok(self.leading[row])
-    }
-
-    fn add_scaled_shifted_assign(
-        &mut self,
-        target: usize,
-        pivot: usize,
-        scale: F::Elem,
-        shift: usize,
-        shifts: &[usize],
-    ) -> Result<(), Self::Error> {
-        let row_bytes = self.columns * self.x_capacity * F::BYTES;
-        let column_bytes = self.x_capacity * F::BYTES;
-        for column in 0..self.columns {
-            let target_count = self.degree(target, column).map_or(0, |degree| degree + 1);
-            let pivot_count = self
-                .degree(pivot, column)
-                .and_then(|degree| degree.checked_add(shift))
-                .map_or(0, |degree| degree + 1);
-            let required = target_count.max(pivot_count);
-            if required > self.x_capacity {
-                return Err(ConfigError::ResourceLimitExceeded {
-                    resource: "interpolation module X coefficients",
-                    required,
-                    limit: self.x_capacity,
-                }
-                .into());
-            }
-        }
-
-        let prepared_scale = ops::Coeff::<F>::new(scale);
-
-        {
-            let degrees = &self.degrees;
-            let columns = self.columns;
-            let (target_row, pivot_row) = if target < pivot {
-                let (lower, upper) = self.coefficients.split_at_mut(pivot * row_bytes);
-                (
-                    &mut lower[target * row_bytes..(target + 1) * row_bytes],
-                    &upper[..row_bytes],
-                )
-            } else {
-                let (lower, upper) = self.coefficients.split_at_mut(target * row_bytes);
-                (
-                    &mut upper[..row_bytes],
-                    &lower[pivot * row_bytes..(pivot + 1) * row_bytes],
-                )
-            };
-            for column in 0..columns {
-                let Some(pivot_degree) = degrees[pivot * columns + column] else {
-                    continue;
-                };
-                let source_count = pivot_degree + 1;
-                let source_start = column * column_bytes;
-                let target_start = source_start + shift * F::BYTES;
-                ops::mul_add_with::<F>(
-                    &mut target_row[target_start..target_start + source_count * F::BYTES],
-                    &prepared_scale,
-                    &pivot_row[source_start..source_start + source_count * F::BYTES],
-                );
-            }
-        }
-
-        for column in 0..self.columns {
-            let target_degree = self.degree(target, column);
-            let Some(pivot_degree) = self.degree(pivot, column) else {
-                continue;
-            };
-            let shifted_pivot_degree =
-                pivot_degree
-                    .checked_add(shift)
-                    .ok_or(ConfigError::GeometryOverflow {
-                        context: "interpolation module shifted pivot degree",
-                    })?;
-            if target_degree != Some(shifted_pivot_degree) {
-                let degree = target_degree.map_or(shifted_pivot_degree, |degree| {
-                    degree.max(shifted_pivot_degree)
-                });
-                let index = self.column_index(target, column);
-                self.degrees[index] = Some(degree);
-                continue;
-            }
-
-            let start = self.column_byte_offset(target, column) + shifted_pivot_degree * F::BYTES;
-            if F::decode(&self.coefficients[start..start + F::BYTES]).is_zero() {
-                self.recompute_degree(target, column, shifted_pivot_degree);
-            }
-        }
-        self.recompute_leading(target, shifts)
-    }
-}
-
-fn resize_zeroed<T: Clone + Default>(
-    values: &mut Vec<T>,
-    required: usize,
-    context: &'static str,
-) -> Result<(), ConfigError> {
-    if values.capacity() < required {
-        values
-            .try_reserve_exact(required - values.len())
-            .map_err(|_| ConfigError::AllocationFailed {
-                context,
-                elements: required,
-                element_size: core::mem::size_of::<T>(),
-            })?;
-    }
-    values.resize(required, T::default());
-    Ok(())
-}
-
-/// Reusable received-word-dependent storage for the re-encoding decode path.
-pub struct ReencodeScratch<F: FieldKernels> {
-    /// Helper interpolant `e(X)` over the re-encoded points.
-    helper: Polynomial<F>,
-    /// Shifted received word `r'_i = r_i + e(alpha_i)`, zero on re-encoded points.
-    shifted_received: Vec<F::Elem>,
-    /// Reduced received values `y_i = r'_i / Psi(alpha_i)` over remaining points.
-    reduced_values: Vec<F::Elem>,
-    /// Reduced interpolant `R̃(X)` over the remaining points.
-    reduced_received: Polynomial<F>,
-    /// Powers `R̃^0 .. R̃^s`.
-    reduced_powers: Vec<Polynomial<F>>,
-    /// Product scratch for module-row construction and reconstruction.
-    product: Polynomial<F>,
-    /// Division-remainder scratch for factor reconstruction.
-    remainder: Polynomial<F>,
-    /// Packed reduced-module basis slab.
-    basis: ModuleSlab<F>,
-    /// Weak-Popov reduction scratch.
-    reduction: WeakPopovScratch,
-    /// Materialized reduced interpolation polynomial `A(X,Y)`.
-    reduced_output: BivariatePolynomial<F>,
-    /// Re-encoding reconstruction staging: the flattened packed row bytes,
-    /// their per-row lengths, and the row product work polynomial. All three
-    /// retain capacity across calls so a warmed reconstruction allocates
-    /// nothing.
-    reencode_staging: ReencodeStaging<F>,
-}
-
-/// Capacity-retaining staging for re-encoding reconstruction.
-struct ReencodeStaging<F: FieldKernels> {
-    /// Flattened packed row bytes, row-major.
-    flat: Vec<u8>,
-    /// Packed byte length of each row, parallel to the rows.
-    lengths: Vec<usize>,
-    /// Row-start offsets into `flat` (`row_count + 1` entries).
-    offsets: Vec<usize>,
-    /// Row product work polynomial.
-    row: Polynomial<F>,
-}
-
-impl<F: FieldKernels> ReencodeScratch<F> {
-    /// Construct empty reusable re-encoding scratch.
-    #[must_use]
-    pub const fn new() -> Self {
-        Self {
-            helper: Polynomial::zero(),
-            shifted_received: Vec::new(),
-            reduced_values: Vec::new(),
-            reduced_received: Polynomial::zero(),
-            reduced_powers: Vec::new(),
-            product: Polynomial::zero(),
-            remainder: Polynomial::zero(),
-            reencode_staging: ReencodeStaging {
-                flat: Vec::new(),
-                lengths: Vec::new(),
-                offsets: Vec::new(),
-                row: Polynomial::zero(),
-            },
-            basis: ModuleSlab::new(),
-            reduction: WeakPopovScratch::new(),
-            reduced_output: BivariatePolynomial::zero(),
-        }
-    }
-
-    /// The prepared helper interpolant added back to shifted candidates.
-    pub(crate) fn helper(&self) -> &Polynomial<F> {
-        &self.helper
-    }
-
-    /// Retained factor-reduced basis, power, and reduction capacity in bytes.
-    #[cfg(feature = "internals")]
-    #[must_use]
-    pub fn capacity(&self) -> usize {
-        self.basis.retained_bytes()
-            + self.helper.retained_capacity_bytes()
-            + self.reduced_received.retained_capacity_bytes()
-            + self.product.retained_capacity_bytes()
-            + self.remainder.retained_capacity_bytes()
-            + self
-                .reduced_powers
-                .iter()
-                .map(Polynomial::retained_capacity_bytes)
-                .sum::<usize>()
-            + self.reduced_powers.capacity() * core::mem::size_of::<Polynomial<F>>()
-            + self.shifted_received.capacity() * core::mem::size_of::<F::Elem>()
-            + self.reduced_values.capacity() * core::mem::size_of::<F::Elem>()
-            + self.reduction.retained_bytes()
-    }
-}
-
-impl<F: FieldKernels> Default for ReencodeScratch<F> {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-/// Interpolate the re-encoded, factor-reduced Guruswami–Sudan module.
-///
-/// Builds the reduced module over the remaining support from the prepared
-/// re-encoding invariants and the shifted received word, reduces it to weak
-/// Popov form, and reconstructs a full interpolation polynomial `Q(X,Y)` that
-/// satisfies the direct multiplicity constraints of the shifted problem. The
-/// helper interpolant is left in `scratch` for the caller to add back to each
-/// extracted candidate.
-pub(crate) fn interpolate_reencoded_into<F: FieldKernels>(
-    parameters: GsParameters,
-    points: &[F::Elem],
-    received: &[F::Elem],
-    plan: &ReencodePlan<F>,
-    scratch: &mut ReencodeScratch<F>,
-    output: &mut BivariatePolynomial<F>,
-) -> Result<(), InterpolationError> {
-    validate_inputs(parameters, points, received)?;
-    let message_len = plan.message_len;
-    let multiplicity = parameters.multiplicity();
-    let point_count = points.len();
-    let remaining = point_count - message_len;
-
-    // Helper interpolant e(X) over the re-encoded points.
-    interpolate_received_into(
-        &points[..message_len],
-        &received[..message_len],
-        &plan.helper_partials,
-        &plan.helper_denominators,
-        &mut scratch.helper,
-    )?;
-
-    // Shifted received word r'_i = r_i + e(alpha_i); reduced values y_i = r'_i / Psi(alpha_i).
-    ensure_elements(
-        &mut scratch.shifted_received,
-        point_count,
-        "re-encoding shifted received",
-    )?;
-    ensure_elements(
-        &mut scratch.reduced_values,
-        remaining,
-        "re-encoding reduced values",
-    )?;
-    for (index, (&point, &symbol)) in points.iter().zip(received).enumerate() {
-        scratch.shifted_received[index] = symbol.add(scratch.helper.evaluate(point));
-    }
-    for offset in 0..remaining {
-        scratch.reduced_values[offset] =
-            scratch.shifted_received[message_len + offset].mul(plan.inv_psi_at_remaining[offset]);
-    }
-
-    // Reduced interpolant R̃(X) and its powers.
-    interpolate_received_into(
-        &points[message_len..],
-        &scratch.reduced_values[..remaining],
-        &plan.reduced_partials,
-        &plan.reduced_denominators,
-        &mut scratch.reduced_received,
-    )?;
-    fill_polynomial_powers(
-        &scratch.reduced_received,
-        multiplicity,
-        &mut scratch.reduced_powers,
-    )?;
-
-    // Build and reduce the factor-aware module.
-    scratch.basis.prepare(parameters)?;
-    for row in 0..scratch.basis.rows {
-        reduced_module_row_into(
-            row,
-            multiplicity,
-            &scratch.reduced_powers,
-            &plan.psi_powers,
-            &plan.grem_powers,
-            &mut scratch.product,
-            &mut scratch.basis,
-        )?;
-        scratch.basis.recompute_leading(row, &plan.reduced_shifts)?;
-    }
-    weak_popov_basis_scratch::<F, _>(
-        &mut scratch.basis,
-        &plan.reduced_shifts,
-        &mut scratch.reduction,
-    )?;
-
-    // Select the minimal shifted-degree row and reconstruct Q from A.
-    let mut selected: Option<(usize, (usize, usize))> = None;
-    for (row, leading) in scratch.basis.leading.iter().copied().enumerate() {
-        let Some(leading) = leading else {
-            continue;
-        };
-        let key = (leading.shifted_degree, leading.column);
-        if selected.is_none_or(|(_, selected_key)| key < selected_key) {
-            selected = Some((row, key));
-        }
-    }
-    let row = selected
-        .map(|(row, _)| row)
-        .ok_or(InterpolationError::InvalidResult {
-            reason: "reduced re-encoding module has no nonzero row",
-        })?;
-    scratch
-        .basis
-        .materialize(row, &mut scratch.reduced_output)?;
-    reconstruct_reencoded(
-        parameters,
-        plan,
-        &scratch.reduced_output,
-        &mut scratch.remainder,
-        &mut scratch.reencode_staging,
-        output,
-    )?;
-
-    // Verify the reconstructed Q against the shifted problem's constraints.
-    validate_result(parameters, points, &scratch.shifted_received, output)?;
-    Ok(())
-}
-
-/// Populate one row of the factor-reduced module basis.
-///
-/// Rows `b < s` carry `G_rem^{s-b} (Y + R̃)^b`; rows `b >= s` carry
-/// `Psi^{b-s} Y^{b-s} (Y + R̃)^s`. The `Psi^{b-s}` prefactor is exactly the
-/// re-encoding factor divided out during reconstruction. Characteristic-two
-/// Lucas parity (`binomial_odd`) skips every provably zero binomial term.
-fn reduced_module_row_into<F: FieldKernels>(
-    row: usize,
-    multiplicity: usize,
-    reduced_powers: &[Polynomial<F>],
-    psi_powers: &[Polynomial<F>],
-    grem_powers: &[Polynomial<F>],
-    product: &mut Polynomial<F>,
-    basis: &mut ModuleSlab<F>,
-) -> Result<(), InterpolationError> {
-    if row < multiplicity {
-        let grem = &grem_powers[multiplicity - row];
-        for y in 0..=row {
-            if binomial_odd(row, y) {
-                reduced_powers[row - y].multiply_into(grem, product)?;
-                basis.set_column(row, y, product)?;
-            }
-        }
-    } else {
-        let psi = &psi_powers[row - multiplicity];
-        let shift = row - multiplicity;
-        for y in 0..=multiplicity {
-            if binomial_odd(multiplicity, y) {
-                psi.multiply_into(&reduced_powers[multiplicity - y], product)?;
-                basis.set_column(row, shift + y, product)?;
-            }
-        }
-    }
-    Ok(())
-}
-
-/// Reconstruct the full interpolation polynomial from the reduced one.
-///
-/// `Q_b = Psi^{s-b} A_b` for `b <= s` and `Q_b = A_b / Psi^{b-s}` for `b > s`;
-/// the latter division is exact because the re-encoded coordinates force the
-/// prefactor into every reduced row.
-fn reconstruct_reencoded<F: FieldKernels>(
-    parameters: GsParameters,
-    plan: &ReencodePlan<F>,
-    reduced: &BivariatePolynomial<F>,
-    remainder: &mut Polynomial<F>,
-    staging: &mut ReencodeStaging<F>,
-    output: &mut BivariatePolynomial<F>,
-) -> Result<(), InterpolationError> {
-    let multiplicity = parameters.multiplicity();
-    let row_count = parameters
-        .y_degree()
-        .checked_add(1)
-        .ok_or(ConfigError::GeometryOverflow {
-            context: "re-encoding reconstruction row count",
-        })?;
-
-    // Compute every output row's packed bytes up front, then hand the whole
-    // geometry to the ring's checked bulk ingress: `Q_b = Psi^{s-b} A_b`
-    // for `b <= s` and `Q_b = A_b / Psi^{b-s}` for `b > s`, the latter
-    // exact because the re-encoded coordinates force the prefactor into
-    // every reduced row.
-    let ReencodeStaging {
-        flat,
-        lengths,
-        offsets,
-        row,
-    } = &mut *staging;
-    flat.clear();
-    lengths.clear();
-    offsets.clear();
-    for column in 0..row_count {
-        row.set_zero();
-        let Some(reduced_row) = reduced.y_coefficient(column) else {
-            lengths.push(0);
-            continue;
-        };
-        if reduced_row.is_zero() {
-            lengths.push(0);
-            continue;
-        }
-        if column <= multiplicity {
-            plan.psi_powers[multiplicity - column].multiply_into(reduced_row, row)?;
+fn fill_powers_from_one<F: FieldBuffer>(
+    powers: &mut [Polynomial<F>],
+    max_exp: usize,
+) -> Result<(), Error> {
+    powers[0].set_coefficient(0, Elem::<F>::ONE)?;
+    for m in 2..=max_exp {
+        let (low, high) = powers.split_at_mut(m);
+        if m.is_multiple_of(2) {
+            low[m / 2].square_into(&mut high[0])?;
         } else {
-            reduced_row.div_rem_into(&plan.psi_powers[column - multiplicity], row, remainder)?;
-            if !remainder.is_zero() {
-                return Err(InterpolationError::InvalidResult {
-                    reason: "re-encoding factor division left a nonzero remainder",
-                });
-            }
+            low[m - 1].multiply_into(&low[1], &mut high[0])?;
         }
-        lengths.push(row.as_packed().len());
-        flat.extend_from_slice(row.as_packed());
     }
-
-    offsets.push(0);
-    for &length in lengths.iter() {
-        offsets.push(offsets.last().unwrap() + length);
-    }
-    output.assign_y_coefficients_packed(
-        (0..row_count).map(|index| &flat[offsets[index]..offsets[index + 1]]),
-    )?;
     Ok(())
 }
 
-fn ensure_elements<E: Elem>(
-    values: &mut Vec<E>,
-    required: usize,
-    context: &'static str,
-) -> Result<(), ConfigError> {
-    if values.capacity() < required {
-        values
-            .try_reserve(required - values.len())
-            .map_err(|_| ConfigError::AllocationFailed {
-                context,
-                elements: required,
-                element_size: core::mem::size_of::<E>(),
-            })?;
+fn assemble_uniform_generators<F: FieldBuffer>(
+    matrix_ref: &mut PolynomialMatrix<F>,
+    g_powers: &[Polynomial<F>],
+    neg_r_powers: &[Polynomial<F>],
+    temp: &mut Polynomial<F>,
+    multiplicity: usize,
+    l: usize,
+    dim: usize,
+) -> Result<(), Error> {
+    for b in 0..multiplicity.min(dim) {
+        let g_pow = &g_powers[multiplicity - b];
+        for a in 0..b {
+            let factor = binomial::<F>(b, a);
+            let r_pow = &neg_r_powers[b - a];
+            if factor.is_zero() || r_pow.is_zero() {
+                continue;
+            }
+            g_pow.multiply_into(r_pow, temp)?;
+            if !factor.is_one() {
+                temp.scale_assign(factor);
+            }
+            matrix_ref
+                .assign_entry(b, a, temp)
+                .map_err(|e| map_matrix_error::<F>(&e))?;
+        }
+        matrix_ref
+            .assign_entry(b, b, g_pow)
+            .map_err(|e| map_matrix_error::<F>(&e))?;
     }
-    values.resize(required, E::ZERO);
+
+    for b in multiplicity..=l {
+        for c in 0..multiplicity {
+            let a = b - multiplicity + c;
+            let factor = binomial::<F>(multiplicity, c);
+            let r_pow = &neg_r_powers[multiplicity - c];
+            if factor.is_zero() || r_pow.is_zero() {
+                continue;
+            }
+            if factor.is_one() {
+                matrix_ref
+                    .assign_entry(b, a, r_pow)
+                    .map_err(|e| map_matrix_error::<F>(&e))?;
+            } else {
+                temp.assign_packed(r_pow.as_packed())?;
+                temp.scale_assign(factor);
+                matrix_ref
+                    .assign_entry(b, a, temp)
+                    .map_err(|e| map_matrix_error::<F>(&e))?;
+            }
+        }
+        matrix_ref
+            .assign_entry(b, b, &neg_r_powers[0])
+            .map_err(|e| map_matrix_error::<F>(&e))?;
+    }
+    Ok(())
+}
+
+fn reduce_and_extract<F: FieldBuffer>(
+    mat: &mut PolynomialMatrix<F>,
+    shifts: &[usize],
+    reduction: &mut ReductionWorkspace<F>,
+    bounds: InterpolationBounds,
+    constraints: usize,
+    output_rows: &mut Vec<Polynomial<F>>,
+) -> Result<usize, Error> {
+    let (rows, cols) = mat.shape();
+    for r in 0..rows {
+        let row = mat.row(r).expect("valid row index");
+        for (c, entry) in row.iter().enumerate() {
+            if let Some(deg) = entry.degree() {
+                checked_add(deg, shifts[c], "module shifted degree")?;
+            }
+        }
+    }
+
+    mat.reduce_weak_popov_scratch(shifts, reduction)
+        .map_err(|e| map_matrix_error::<F>(&e))?;
+
+    let mut best: Option<(usize, usize, usize)> = None;
+    for r in 0..rows {
+        let row = mat.row(r).expect("valid row index");
+        let mut row_lead: Option<(usize, usize)> = None;
+        for (c, entry) in row.iter().enumerate().take(cols) {
+            let Some(deg) = entry.degree() else {
+                continue;
+            };
+            let shifted = checked_add(deg, shifts[c], "module shifted degree")?;
+            if row_lead
+                .is_none_or(|(best_shifted, best_col)| (shifted, c) > (best_shifted, best_col))
+            {
+                row_lead = Some((shifted, c));
+            }
+        }
+        if let Some((row_deg, row_col)) = row_lead
+            && best.is_none_or(|(_, best_deg, best_col)| (row_deg, row_col) < (best_deg, best_col))
+        {
+            best = Some((r, row_deg, row_col));
+        }
+    }
+
+    let Some((best_row, best_deg, _)) = best else {
+        return Err(Error::InsufficientInterpolationSpace {
+            monomials: bounds.monomials(),
+            constraints,
+        });
+    };
+
+    if best_deg > bounds.weighted_degree() {
+        return Err(Error::InsufficientInterpolationSpace {
+            monomials: bounds.monomials(),
+            constraints,
+        });
+    }
+
+    let row = mat.row(best_row).expect("valid best row index");
+    let active_len = row
+        .iter()
+        .rposition(|poly| !poly.is_zero())
+        .map_or(0, |idx| idx + 1);
+    if output_rows.len() < active_len {
+        let extra = active_len - output_rows.len();
+        let bytes = checked_mul(
+            active_len,
+            core::mem::size_of::<Polynomial<F>>(),
+            "interpolation output rows",
+        )?;
+        output_rows
+            .try_reserve_exact(extra)
+            .map_err(|_| Error::ReserveFailed { bytes })?;
+        output_rows.resize_with(active_len, Polynomial::zero);
+    } else if output_rows.len() > active_len {
+        output_rows.truncate(active_len);
+    }
+    for (dst, src) in output_rows.iter_mut().zip(&row[..active_len]) {
+        dst.assign_packed(src.as_packed())?;
+    }
+    Ok(best_deg)
+}
+
+#[inline]
+fn map_matrix_error<F: FieldBuffer>(error: &MatrixError) -> Error {
+    Error::from_matrix_error(error, F::BYTES, core::mem::size_of::<Polynomial<F>>())
+}
+
+fn prepare_shifts(shifts: &mut Vec<usize>, dim: usize, y_weight: usize) -> Result<(), Error> {
+    shifts.clear();
+    if shifts.capacity() < dim {
+        let extra = dim;
+        let bytes = checked_mul(dim, core::mem::size_of::<usize>(), "module shift vector")?;
+        shifts
+            .try_reserve_exact(extra)
+            .map_err(|_| Error::ReserveFailed { bytes })?;
+    }
+    for col in 0..dim {
+        shifts.push(checked_mul(col, y_weight, "module column shift")?);
+    }
+    Ok(())
+}
+
+fn prepare_matrix<F: FieldBuffer>(
+    slot: &mut Option<PolynomialMatrix<F>>,
+    dim: usize,
+) -> Result<&mut PolynomialMatrix<F>, Error> {
+    let needs_alloc = match slot {
+        Some(mat) => mat.shape() != (dim, dim),
+        None => true,
+    };
+    if needs_alloc {
+        let fresh = PolynomialMatrix::zeros(dim, dim).map_err(|e| map_matrix_error::<F>(&e))?;
+        *slot = Some(fresh);
+    } else if let Some(mat) = slot.as_mut() {
+        mat.clear_entries();
+    }
+    Ok(slot.as_mut().expect("module matrix initialized"))
+}
+
+fn ensure_poly_vec<F: FieldBuffer>(
+    vec: &mut Vec<Polynomial<F>>,
+    needed: usize,
+    resource: &'static str,
+) -> Result<(), Error> {
+    if vec.len() < needed {
+        let extra = needed - vec.len();
+        let bytes = checked_mul(needed, core::mem::size_of::<Polynomial<F>>(), resource)?;
+        vec.try_reserve_exact(extra)
+            .map_err(|_| Error::ReserveFailed { bytes })?;
+        vec.resize_with(needed, Polynomial::zero);
+    }
+    for poly in &mut vec[..needed] {
+        poly.set_zero();
+    }
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
+    use alloc::vec;
     use alloc::vec::Vec;
-    use fgf::Gf8B;
-    use fgf::field::{Elem, Field};
 
-    use super::{ensure_elements, resize_zeroed};
-    use crate::{ConfigError, GsParameters, ParameterLimits};
+    use butterfly_fft::ntt::NttPlan;
+    use fgf::binary::{AES, Polynomial as BinaryPoly};
+    use fgf::prime::{Goldilocks, Mersenne31};
+    use fgf::{Elem, FieldBuffer, FieldElem, FiniteField};
+    use poly_ring::eval::EvaluationDomain;
+    use poly_ring::poly::{BivariatePolynomial, Polynomial, binomial};
 
-    const LIMITS: ParameterLimits = ParameterLimits::new(8, 16, usize::MAX, usize::MAX);
+    use super::*;
+    use crate::interpolation::Multiplicity;
+
+    type Gf8B = FiniteField<2, 8, BinaryPoly<{ AES }>>;
+
+    fn gf8(raw: u8) -> Elem<Gf8B> {
+        Gf8B::decode(&[raw])
+    }
+
+    fn m31(raw: u32) -> Elem<Mersenne31> {
+        Elem::<Mersenne31>::from_raw(raw)
+    }
+
+    fn gl(raw: u64) -> Elem<Goldilocks> {
+        Elem::<Goldilocks>::from_raw(raw)
+    }
+
+    fn csr_buffers<F: FieldBuffer>(
+        rows: &[&[(Elem<F>, usize)]],
+    ) -> (Vec<usize>, Vec<Multiplicity<F>>, usize, usize) {
+        let mut offsets = Vec::with_capacity(rows.len() + 1);
+        let mut entries = Vec::new();
+        let mut cost = 0usize;
+        let mut sum = 0usize;
+        offsets.push(0);
+        for row in rows {
+            let mut sorted: Vec<(Elem<F>, usize)> = row.to_vec();
+            sorted.sort_by_key(|(sym, _)| sym.to_index());
+            for (symbol, multiplicity) in sorted {
+                assert!(multiplicity > 0);
+                entries.push(Multiplicity {
+                    symbol,
+                    multiplicity,
+                });
+                cost += multiplicity * (multiplicity + 1) / 2;
+                sum += multiplicity;
+            }
+            offsets.push(entries.len());
+        }
+        (offsets, entries, cost, sum)
+    }
+
+    /// Independent local scalar Hasse evaluator `D^[u, v] Q(x, y)` using
+    /// explicit coefficient loops and `binomial::<F>`.
+    fn scalar_hasse_eval<F: FieldBuffer>(
+        rows: &[Polynomial<F>],
+        x: Elem<F>,
+        y: Elem<F>,
+        u: usize,
+        v: usize,
+    ) -> Elem<F> {
+        let mut total = Elem::<F>::ZERO;
+        let mut y_pow = Elem::<F>::ONE;
+        for (b, poly_b) in rows.iter().enumerate().skip(v) {
+            let y_binom = binomial::<F>(b, v);
+            if !y_binom.is_zero() && !poly_b.is_zero() {
+                let max_a = poly_b.degree().unwrap_or(0);
+                if max_a >= u {
+                    let mut x_sum = Elem::<F>::ZERO;
+                    let mut x_pow = Elem::<F>::ONE;
+                    for a in u..=max_a {
+                        let x_binom = binomial::<F>(a, u);
+                        let coeff = poly_b.coefficient(a);
+                        if !x_binom.is_zero() && !coeff.is_zero() {
+                            x_sum = x_sum.add(coeff.mul(x_binom).mul(x_pow));
+                        }
+                        x_pow = x_pow.mul(x);
+                    }
+                    total = total.add(x_sum.mul(y_binom).mul(y_pow));
+                }
+            }
+            y_pow = y_pow.mul(y);
+        }
+        total
+    }
+
+    fn verify_output_and_hasse<F: FieldBuffer>(
+        points: &[Elem<F>],
+        matrix: MatrixView<'_, F>,
+        bounds: InterpolationBounds,
+        output_rows: &[Polynomial<F>],
+        reported_deg: usize,
+        scratch: &ModuleScratch<F>,
+    ) {
+        assert!(!output_rows.is_empty(), "output must be nonzero");
+        assert!(
+            !output_rows.last().expect("nonempty").is_zero(),
+            "trailing zero polynomials must be stripped"
+        );
+        let y_deg = output_rows.len() - 1;
+        assert!(y_deg <= bounds.y_degree());
+
+        let mut actual_wdeg = 0usize;
+        for (c, poly) in output_rows.iter().enumerate() {
+            if let Some(d) = poly.degree() {
+                actual_wdeg = actual_wdeg.max(d + c * bounds.y_weight());
+            }
+        }
+        assert_eq!(actual_wdeg, reported_deg);
+        assert!(reported_deg <= bounds.weighted_degree());
+
+        // Check weak-Popov invariant on reduced matrix in scratch.
+        let mat = scratch.mat.as_ref().expect("reduced matrix present");
+        let (rows, cols) = mat.shape();
+        let mut seen_cols = vec![false; cols];
+        for r in 0..rows {
+            let row = mat.row(r).unwrap();
+            let mut lead: Option<(usize, usize)> = None;
+            for (c, entry) in row.iter().enumerate() {
+                if let Some(d) = entry.degree() {
+                    let shifted = d + c * bounds.y_weight();
+                    if lead.is_none_or(|(bd, bc)| (shifted, c) > (bd, bc)) {
+                        lead = Some((shifted, c));
+                    }
+                }
+            }
+            if let Some((_, lead_col)) = lead {
+                assert!(
+                    !seen_cols[lead_col],
+                    "reduced matrix is not in weak Popov form: duplicate leading col {lead_col}"
+                );
+                seen_cols[lead_col] = true;
+            }
+        }
+
+        // Check every Hasse constraint up to multiplicity via independent scalar evaluator
+        // AND cross-check against poly_ring::BivariatePolynomial::hasse_discrepancy.
+        let bi = BivariatePolynomial::from_y_coefficients(output_rows.to_vec());
+        for (i, &x_i) in points.iter().enumerate() {
+            for entry in matrix.row(i).unwrap() {
+                for total_order in 0..entry.multiplicity {
+                    for v in 0..=total_order {
+                        let u = total_order - v;
+                        let val = scalar_hasse_eval(output_rows, x_i, entry.symbol, u, v);
+                        assert!(
+                            val.is_zero(),
+                            "scalar Hasse violation at coord {i}, order ({u}, {v})"
+                        );
+                        assert!(
+                            bi.hasse_discrepancy(x_i, entry.symbol, u, v).is_zero(),
+                            "BivariatePolynomial Hasse violation at coord {i}, order ({u}, {v})"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    fn verify_uniform<F: FieldBuffer>(
+        geometry: &PreparedGeometry<F>,
+        received: &[Elem<F>],
+        multiplicity: usize,
+        bounds: InterpolationBounds,
+        planted_message: Option<&Polynomial<F>>,
+    ) {
+        let mut geom_scratch = GeometryScratch::new();
+        let mut scratch = ModuleScratch::new();
+        let mut uniform_rows = Vec::new();
+        let deg_u = interpolate_uniform_module_into(
+            geometry,
+            &mut geom_scratch,
+            received,
+            multiplicity,
+            bounds,
+            &mut scratch,
+            &mut uniform_rows,
+        )
+        .unwrap();
+
+        let row_vecs: Vec<[(Elem<F>, usize); 1]> =
+            received.iter().map(|&y| [(y, multiplicity)]).collect();
+        let row_refs: Vec<&[(Elem<F>, usize)]> = if multiplicity == 0 {
+            vec![&[]; received.len()]
+        } else {
+            row_vecs
+                .iter()
+                .map(<[(Elem<F>, usize); 1]>::as_slice)
+                .collect()
+        };
+        let (offsets, entries, cost, sum) = csr_buffers(&row_refs);
+        let view = MatrixView::new_validated(&offsets, &entries, cost, sum);
+
+        verify_output_and_hasse(
+            geometry.points(),
+            view,
+            bounds,
+            &uniform_rows,
+            deg_u,
+            &scratch,
+        );
+
+        let mut gen_scratch = ModuleScratch::new();
+        let mut gen_rows = Vec::new();
+        let deg_g = interpolate_module_into(
+            geometry,
+            &mut geom_scratch,
+            view,
+            bounds,
+            &mut gen_scratch,
+            &mut gen_rows,
+        )
+        .unwrap();
+        verify_output_and_hasse(
+            geometry.points(),
+            view,
+            bounds,
+            &gen_rows,
+            deg_g,
+            &gen_scratch,
+        );
+        assert_eq!(deg_u, deg_g);
+        assert_eq!(uniform_rows, gen_rows);
+
+        if let Some(msg) = planted_message {
+            let bi = BivariatePolynomial::from_y_coefficients(uniform_rows);
+            assert!(bi.has_root(msg).unwrap());
+        }
+    }
 
     #[test]
-    fn resize_zeroed_reports_unreservable_requests() {
-        let mut values: Vec<u8> = Vec::new();
+    fn uniform_gs_gf8_s_eq_l_and_l_gt_s_and_s_gt_l() {
+        // n = 8, k = 3 (w = 2), additive subspace
+        let domain = EvaluationDomain::<Gf8B>::additive_subspace(8).unwrap();
+        let geometry = PreparedGeometry::from_binary_domain(domain).unwrap();
+        let msg = Polynomial::<Gf8B>::from_coefficients(&[gf8(5), gf8(17), gf8(99)]).unwrap();
+        let mut received = msg.evaluate_many(geometry.points()).unwrap();
+        // Inject 2 errors (radius 2: n=8, k=3, t=2 -> guaranteed by GS!).
+        received[0] = received[0].add(gf8(42));
+        received[5] = received[5].add(gf8(77));
+
+        // s = 1, l = 1 (s == l), D = 5: A(5, 1) = 6 + 4 = 10 > C = 8
+        verify_uniform(
+            &geometry,
+            &received,
+            1,
+            InterpolationBounds::new(2, 1, 5),
+            Some(&msg),
+        );
+
+        // s = 2, l = 3 (l > s), D = 11: A(11, 3) = 12 + 10 + 8 + 6 = 36 > C = 24
+        verify_uniform(
+            &geometry,
+            &received,
+            2,
+            InterpolationBounds::new(2, 3, 11),
+            Some(&msg),
+        );
+
+        // s = 3, l = 2 (s > l), D = 19: check module still builds valid weak-Popov basis!
+        verify_uniform(
+            &geometry,
+            &received,
+            3,
+            InterpolationBounds::new(2, 2, 19),
+            None,
+        );
+
+        // Zero multiplicity edge case
+        verify_uniform(
+            &geometry,
+            &received,
+            0,
+            InterpolationBounds::new(2, 2, 0),
+            None,
+        );
+
+        // All-zero received word (R == 0 fast path)
+        let zeros = vec![Elem::<Gf8B>::ZERO; 8];
+        verify_uniform(
+            &geometry,
+            &zeros,
+            2,
+            InterpolationBounds::new(2, 3, 11),
+            Some(&Polynomial::zero()),
+        );
+    }
+
+    #[test]
+    fn uniform_gs_mersenne31_and_k_eq_1_and_ntt() {
+        // Prime field Mersenne31: n = 7, k = 3 (w = 2), 2 errors
+        let points: Vec<_> = (1..=7).map(m31).collect();
+        let domain = EvaluationDomain::<Mersenne31>::arbitrary(points).unwrap();
+        let geometry = PreparedGeometry::from_domain(domain).unwrap();
+        let msg =
+            Polynomial::<Mersenne31>::from_coefficients(&[m31(11), m31(29), m31(103)]).unwrap();
+        let mut received = msg.evaluate_many(geometry.points()).unwrap();
+        received[1] = received[1].add(m31(5));
+        received[6] = received[6].add(m31(19));
+
+        // s = 2, l = 2 (s == l), D = 10: A(10, 2) = 11 + 9 + 7 = 27 > C = 21
+        // Notice C(2, 1) = 2 != 0 and signs (Y - R), (X - x_i) matter over M31!
+        verify_uniform(
+            &geometry,
+            &received,
+            2,
+            InterpolationBounds::new(2, 2, 10),
+            Some(&msg),
+        );
+
+        // s = 2, l = 4 (l > s), D = 9: A(9, 4) = 10 + 8 + 6 + 4 + 2 = 30 > C = 21; s * (7 - 2) = 10 > 9
+        verify_uniform(
+            &geometry,
+            &received,
+            2,
+            InterpolationBounds::new(2, 4, 9),
+            Some(&msg),
+        );
+
+        // s = 3, l = 4 over M31 (exercises C(3, 1)=3, C(3, 2)=3, and (-R)^3)
+        // n = 7, C = 7 * 6 = 42, w = 2, l = 4, D = 14: A(14, 4) = 15 + 13 + 11 + 9 + 7 = 55 > 42, s*(7-2)=15 > 14
+        verify_uniform(
+            &geometry,
+            &received,
+            3,
+            InterpolationBounds::new(2, 4, 14),
+            Some(&msg),
+        );
+
+        // s = 4, l = 2 (s > l) over M31
+        verify_uniform(
+            &geometry,
+            &received,
+            4,
+            InterpolationBounds::new(2, 2, 22),
+            None,
+        );
+
+        // y_degree = 0 edge case over M31 (s = 2, l = 0, D = 14)
+        verify_uniform(
+            &geometry,
+            &received,
+            2,
+            InterpolationBounds::new(2, 0, 14),
+            None,
+        );
+
+        // k = 1 (y_weight = 0) over Mersenne31
+        let const_msg = Polynomial::<Mersenne31>::from_coefficients(&[m31(42)]).unwrap();
+        let mut const_rx = const_msg.evaluate_many(geometry.points()).unwrap();
+        const_rx[0] = m31(1);
+        const_rx[2] = m31(2);
+        const_rx[4] = m31(3);
+        verify_uniform(
+            &geometry,
+            &const_rx,
+            2,
+            InterpolationBounds::new(0, 3, 7),
+            Some(&const_msg),
+        );
+
+        // Multiplicative NTT coset over Goldilocks: n = 8, k = 3
+        let plan = NttPlan::<Goldilocks>::new(8);
+        let shift = gl(7);
+        let ntt_geom = PreparedGeometry::from_ntt(plan, shift).unwrap();
+        let g_msg = Polynomial::<Goldilocks>::from_coefficients(&[gl(3), gl(14), gl(159)]).unwrap();
+        let mut g_rx = g_msg.evaluate_many(ntt_geom.points()).unwrap();
+        g_rx[3] = g_rx[3].add(gl(111));
+        g_rx[7] = g_rx[7].add(gl(222));
+        verify_uniform(
+            &ntt_geom,
+            &g_rx,
+            2,
+            InterpolationBounds::new(2, 3, 11),
+            Some(&g_msg),
+        );
+    }
+
+    #[test]
+    fn nonuniform_multi_symbol_kv_gf8_and_m31() {
+        // GF(2^8): n = 8, k = 3 (w = 2), multiple symbols at same coord + 0-multiplicity coords
+        let domain = EvaluationDomain::<Gf8B>::additive_subspace(8).unwrap();
+        let geometry = PreparedGeometry::from_binary_domain(domain).unwrap();
+        let msg = Polynomial::<Gf8B>::from_coefficients(&[gf8(19), gf8(23), gf8(41)]).unwrap();
+        let cw = msg.evaluate_many(geometry.points()).unwrap();
+
+        let r0 = [
+            (cw[0], 3),
+            (gf8(cw[0].to_raw() ^ 1), 2),
+            (gf8(cw[0].to_raw() ^ 2), 1),
+        ];
+        let r1: [(Elem<Gf8B>, usize); 0] = [];
+        let r2 = [(cw[2], 2), (gf8(cw[2].to_raw() ^ 5), 1)];
+        let r3 = [(cw[3], 2)];
+        let r4: [(Elem<Gf8B>, usize); 0] = [];
+        let r5 = [(gf8(cw[5].to_raw() ^ 9), 2), (cw[5], 1)];
+        let r6 = [(cw[6], 3)];
+        let r7 = [(cw[7], 2)];
+        let row_refs: [&[(Elem<Gf8B>, usize)]; 8] = [&r0, &r1, &r2, &r3, &r4, &r5, &r6, &r7];
+        let (offsets, entries, cost, sum) = csr_buffers(&row_refs);
+        let view = MatrixView::new_validated(&offsets, &entries, cost, sum);
+        // C = 6+3+1 + 3+1 + 3 + 3+1 + 6 + 3 = 30.
+        // Score of msg = 3 + 0 + 2 + 2 + 0 + 1 + 3 + 2 = 13.
+        // l = 4, D = 12 -> A(12, 4) = 13 + 11 + 9 + 7 + 5 = 45 > 30, and score 13 > D=12!
+        let bounds = InterpolationBounds::new(2, 4, 12);
+        let mut geom_scratch = GeometryScratch::new();
+        let mut scratch = ModuleScratch::new();
+        let mut output_rows = Vec::new();
+        let deg = interpolate_module_into(
+            &geometry,
+            &mut geom_scratch,
+            view,
+            bounds,
+            &mut scratch,
+            &mut output_rows,
+        )
+        .unwrap();
+        verify_output_and_hasse(geometry.points(), view, bounds, &output_rows, deg, &scratch);
+        assert!(
+            BivariatePolynomial::from_y_coefficients(output_rows)
+                .has_root(&msg)
+                .unwrap()
+        );
+
+        // Mersenne31: n = 6, k = 2 (w = 1), includes x = 0, multi-symbol + empty rows + tall tower
+        let points: Vec<_> = (0..6).map(m31).collect();
+        let m_domain = EvaluationDomain::<Mersenne31>::arbitrary(points).unwrap();
+        let m_geom = PreparedGeometry::from_domain(m_domain).unwrap();
+        let m_msg = Polynomial::<Mersenne31>::from_coefficients(&[m31(7), m31(13)]).unwrap();
+        let m_cw = m_msg.evaluate_many(m_geom.points()).unwrap();
+
+        let m0 = [(m_cw[0], 3), (m_cw[0].add(m31(1)), 2)];
+        let m1: [(Elem<Mersenne31>, usize); 0] = [];
+        let m2 = [
+            (m_cw[2], 2),
+            (m_cw[2].add(m31(3)), 2),
+            (m_cw[2].add(m31(7)), 1),
+        ];
+        let m3 = [(m_cw[3], 3)];
+        let m4 = [(m_cw[4].add(m31(9)), 2)];
+        let m5 = [(m_cw[5], 2)];
+        let m_refs: [&[(Elem<Mersenne31>, usize)]; 6] = [&m0, &m1, &m2, &m3, &m4, &m5];
+        let (m_off, m_ent, m_cost, m_sum) = csr_buffers(&m_refs);
+        let m_view = MatrixView::new_validated(&m_off, &m_ent, m_cost, m_sum);
+        // C = 6+3 + 3+3+1 + 6 + 3 + 3 = 28.
+        // Score of m_msg = 3 + 0 + 2 + 3 + 0 + 2 = 10.
+        // w = 1, l = 5, D = 9 -> A(9, 5) = 10+9+8+7+6+5 = 45 > 28, score 10 > 9!
+        let m_bounds = InterpolationBounds::new(1, 5, 9);
+        let mut m_geom_scratch = GeometryScratch::new();
+        let mut m_scratch = ModuleScratch::new();
+        let mut m_out = Vec::new();
+        let m_deg = interpolate_module_into(
+            &m_geom,
+            &mut m_geom_scratch,
+            m_view,
+            m_bounds,
+            &mut m_scratch,
+            &mut m_out,
+        )
+        .unwrap();
+        verify_output_and_hasse(m_geom.points(), m_view, m_bounds, &m_out, m_deg, &m_scratch);
+        assert!(
+            BivariatePolynomial::from_y_coefficients(m_out)
+                .has_root(&m_msg)
+                .unwrap()
+        );
+    }
+
+    #[test]
+    fn insufficient_space_leaves_output_unchanged_and_scratch_reuses_buffers() {
+        let domain = EvaluationDomain::<Gf8B>::additive_subspace(4).unwrap();
+        let geometry = PreparedGeometry::from_binary_domain(domain).unwrap();
+        let mut geom_scratch = GeometryScratch::new();
+        let mut scratch = ModuleScratch::new();
+
+        let sentinel = Polynomial::<Gf8B>::from_coefficients(&[gf8(77), gf8(88)]).unwrap();
+        let mut output_rows = vec![sentinel.clone()];
+
+        let rx = [gf8(1), gf8(2), gf8(3), gf8(4)];
+        // s = 2, l = 1, D = 3: impossible (C = 12, A(3, 1) = 4 + 3 = 7)
+        let tight = InterpolationBounds::new(1, 1, 3);
+        let err = interpolate_uniform_module_into(
+            &geometry,
+            &mut geom_scratch,
+            &rx,
+            2,
+            tight,
+            &mut scratch,
+            &mut output_rows,
+        )
+        .unwrap_err();
+        assert!(matches!(err, Error::InsufficientInterpolationSpace { .. }));
+        assert_eq!(output_rows, vec![sentinel.clone()]);
+
+        // Same check on general module path.
+        let g0 = [(gf8(1), 2)];
+        let g1 = [(gf8(2), 2)];
+        let g2 = [(gf8(3), 2)];
+        let g3 = [(gf8(4), 2)];
+        let (off, ent, cost, sum) = csr_buffers(&[&g0, &g1, &g2, &g3]);
+        let view = MatrixView::new_validated(&off, &ent, cost, sum);
+        let err_gen = interpolate_module_into(
+            &geometry,
+            &mut geom_scratch,
+            view,
+            tight,
+            &mut scratch,
+            &mut output_rows,
+        )
+        .unwrap_err();
         assert!(matches!(
-            resize_zeroed(&mut values, usize::MAX, "test buffer"),
-            Err(ConfigError::AllocationFailed { .. })
+            err_gen,
+            Error::InsufficientInterpolationSpace { .. }
         ));
-        resize_zeroed(&mut values, 4, "test buffer").unwrap();
-        assert_eq!(values, alloc::vec![0; 4]);
-        resize_zeroed(&mut values, 2, "test buffer").unwrap();
-        assert_eq!(values.len(), 2);
+        assert_eq!(output_rows, vec![sentinel]);
     }
 
     #[test]
-    fn ensure_elements_reports_unreservable_requests() {
-        let mut values: Vec<<Gf8B as Field>::Elem> = Vec::new();
-        assert!(matches!(
-            ensure_elements(&mut values, usize::MAX, "test buffer"),
-            Err(ConfigError::AllocationFailed { .. })
-        ));
-        ensure_elements(&mut values, 3, "test buffer").unwrap();
-        assert!(values.iter().all(|value| value.is_zero()));
-    }
+    fn scratch_reuses_buffers_across_varying_y_degree() {
+        let domain = EvaluationDomain::<Gf8B>::additive_subspace(4).unwrap();
+        let geometry = PreparedGeometry::from_binary_domain(domain).unwrap();
+        let mut geom_scratch = GeometryScratch::new();
+        let mut scratch = ModuleScratch::new();
+        let mut output_rows = Vec::new();
 
-    #[test]
-    fn slab_rejects_columns_beyond_its_x_capacity() {
-        // A column polynomial wider than the prepared X capacity is rejected
-        // with its required and available widths.
-        let parameters = GsParameters::new::<Gf8B>(7, 2, 2, 1, 2, 4, LIMITS).unwrap();
-        let mut slab = super::ModuleSlab::<Gf8B>::new();
-        slab.prepare(parameters).unwrap();
-        let one_elem = Gf8B::decode(&[1]);
-        let wide = poly_ring::Polynomial::<Gf8B>::from_coefficients(&alloc::vec![one_elem; 1_000])
-            .unwrap();
-        assert!(wide.coefficient_count() > slab.x_capacity);
-        assert!(matches!(
-            slab.set_column(0, 0, &wide),
-            Err(ConfigError::ResourceLimitExceeded { .. })
-        ));
-    }
+        let g0 = [(gf8(1), 2)];
+        let g1 = [(gf8(2), 2)];
+        let g2 = [(gf8(3), 2)];
+        let g3 = [(gf8(4), 2)];
+        let (off, ent, cost, sum) = csr_buffers(&[&g0, &g1, &g2, &g3]);
+        let view = MatrixView::new_validated(&off, &ent, cost, sum);
 
-    #[test]
-    fn slab_update_rejects_shifts_beyond_its_x_capacity() {
-        use polymat::WeakPopovBasis;
+        // Warm up with feasible bounds, then replay on changed frame reusing scratch.
+        let feasible = InterpolationBounds::new(1, 3, 6);
+        let deg1 = interpolate_module_into(
+            &geometry,
+            &mut geom_scratch,
+            view,
+            feasible,
+            &mut scratch,
+            &mut output_rows,
+        )
+        .unwrap();
+        verify_output_and_hasse(
+            geometry.points(),
+            view,
+            feasible,
+            &output_rows,
+            deg1,
+            &scratch,
+        );
 
-        let parameters = GsParameters::new::<Gf8B>(7, 2, 2, 1, 2, 4, LIMITS).unwrap();
-        let mut slab = super::ModuleSlab::<Gf8B>::new();
-        slab.prepare(parameters).unwrap();
-        let one = poly_ring::Polynomial::<Gf8B>::from_coefficients(&[Gf8B::decode(&[1])]).unwrap();
-        slab.set_column(0, 0, &one).unwrap();
-        slab.set_column(1, 0, &one).unwrap();
-        let shifts = alloc::vec![0, 0, 0];
-        slab.recompute_leading(0, &shifts).unwrap();
-        slab.recompute_leading(1, &shifts).unwrap();
-        // A shift that pushes the pivot row past the X capacity is rejected
-        // before any coefficient is touched.
-        assert!(matches!(
-            slab.add_scaled_shifted_assign(0, 1, Gf8B::decode(&[1]), slab.x_capacity, &shifts),
-            Err(super::InterpolationError::Config(
-                ConfigError::ResourceLimitExceeded { .. }
-            ))
-        ));
-    }
+        let h0 = [(gf8(5), 2), (gf8(9), 1)];
+        let h1: [(Elem<Gf8B>, usize); 0] = [];
+        let h2 = [(gf8(11), 2)];
+        let h3 = [(gf8(13), 1)];
+        let (off2, ent2, cost2, sum2) = csr_buffers(&[&h0, &h1, &h2, &h3]);
+        let view2 = MatrixView::new_validated(&off2, &ent2, cost2, sum2);
+        let deg2 = interpolate_module_into(
+            &geometry,
+            &mut geom_scratch,
+            view2,
+            feasible,
+            &mut scratch,
+            &mut output_rows,
+        )
+        .unwrap();
+        verify_output_and_hasse(
+            geometry.points(),
+            view2,
+            feasible,
+            &output_rows,
+            deg2,
+            &scratch,
+        );
 
-    #[test]
-    fn slab_coefficient_past_capacity_reads_zero() {
-        use polymat::WeakPopovBasis;
+        // Resize cached PolynomialMatrix across varying y_degree: l=5 then l=0 (on empty matrix).
+        let bigger_l = InterpolationBounds::new(1, 5, 6);
+        let deg3 = interpolate_module_into(
+            &geometry,
+            &mut geom_scratch,
+            view2,
+            bigger_l,
+            &mut scratch,
+            &mut output_rows,
+        )
+        .unwrap();
+        verify_output_and_hasse(
+            geometry.points(),
+            view2,
+            bigger_l,
+            &output_rows,
+            deg3,
+            &scratch,
+        );
 
-        let parameters = GsParameters::new::<Gf8B>(7, 2, 2, 1, 2, 4, LIMITS).unwrap();
-        let mut slab = super::ModuleSlab::<Gf8B>::new();
-        slab.prepare(parameters).unwrap();
-        // Degrees past the X capacity read as zero rather than indexing out
-        // of the packed slab.
-        assert!(slab.coefficient(0, 0, slab.x_capacity).is_zero());
-        assert!(slab.coefficient(0, 0, usize::MAX).is_zero());
-    }
-
-    #[test]
-    fn power_fill_reports_unreservable_requests() {
-        let one = poly_ring::Polynomial::<Gf8B>::from_coefficients(&[Gf8B::decode(&[1])]).unwrap();
-        let mut powers = Vec::new();
-        assert!(matches!(
-            super::fill_polynomial_powers(&one, usize::MAX - 1, &mut powers),
-            Err(super::InterpolationError::Config(
-                ConfigError::AllocationFailed { .. }
-            ))
-        ));
-        super::fill_polynomial_powers(&one, 2, &mut powers).unwrap();
-        assert_eq!(powers.len(), 3);
-    }
-
-    #[test]
-    fn reencode_scratch_default_matches_new() {
-        let _fresh = super::ReencodeScratch::<Gf8B>::default();
-        #[cfg(feature = "internals")]
-        assert_eq!(_fresh.capacity(), 0);
+        let empty_refs: [&[(Elem<Gf8B>, usize)]; 4] = [&[], &[], &[], &[]];
+        let (e_off, e_ent, e_cost, e_sum) = csr_buffers(&empty_refs);
+        let empty_view = MatrixView::new_validated(&e_off, &e_ent, e_cost, e_sum);
+        let deg4 = interpolate_module_into(
+            &geometry,
+            &mut geom_scratch,
+            empty_view,
+            InterpolationBounds::new(1, 0, 0),
+            &mut scratch,
+            &mut output_rows,
+        )
+        .unwrap();
+        assert_eq!(deg4, 0);
+        assert_eq!(output_rows.len(), 1);
+        assert!(output_rows[0].is_one());
     }
 }

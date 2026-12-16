@@ -1,244 +1,303 @@
-mod common;
+//! Calibration benchmarks (`internals`) comparing interpolation routes across
+//! lengths, rates, multiplicities, KV budgets, and nonuniform `Interpolator`.
 
+#![forbid(unsafe_code)]
+
+use core::time::Duration;
 use std::hint::black_box;
-use std::time::Duration;
 
-use butterfly_fft::kernel::ButterflyKernels;
-use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
-use fgf::field::Elem;
-use fgf::{Gf8B, Gf16};
-use gs_engine::{
-    GsParameters, InterpolationPlan, KoetterScratch, ModuleScratch, interpolate_koetter_into,
-    interpolate_module, interpolate_module_into,
+use criterion::{Criterion, criterion_group, criterion_main};
+use fgf::binary::{self, BinaryField};
+use fgf::{Elem, FieldBuffer, FieldElem, FiniteField};
+use gs_engine::gs::{self, CandidateOrder, Selection};
+use gs_engine::internals::{
+    InterpolationRoute, decode_gs_with_route, decode_kv_sparse_with_route, interpolate_with_route,
+    verify_hasse_rows,
 };
-use poly_ring::BivariatePolynomial;
+use gs_engine::interpolation::{Interpolator, MatrixView, Multiplicity};
+use gs_engine::kv::{self, Assignment, Budget, Config, Omitted, SparseSymbol, SparseView};
+use gs_engine::params::{GsParams, InterpolationBounds, Limits};
+use poly_ring::eval::EvaluationDomain;
+use poly_ring::poly::{BivariatePolynomial, Polynomial};
 
-use common::{
-    PARAMETER_LIMITS, backend_name, element, generated_polynomial, measure_allocations,
-    report_allocations,
-};
+type Gf8B = FiniteField<2, 8, binary::Polynomial<{ binary::AES }>>;
 
-fn run_field<F: ButterflyKernels>(
-    group: &mut criterion::BenchmarkGroup<'_, criterion::measurement::WallTime>,
-    field: &str,
-) {
-    for n in [4_usize, 8, 16, 32, 64, 128, 255] {
-        let max_degree = n / 3;
-        let radius = n * 2 / 5;
-        let parameters =
-            GsParameters::search::<F>(n, max_degree, radius, PARAMETER_LIMITS).unwrap();
-        let points: Vec<_> = (0..n).map(|value| element::<F>(value as u64)).collect();
-        let message = generated_polynomial::<F>(max_degree + 1, 0x1a2b_0000 + n as u64);
-        let mut received = message.evaluate_many(&points).unwrap();
-        for (offset, value) in received[n - radius..].iter_mut().enumerate() {
-            *value = value.add(element::<F>((offset + 1) as u64));
-        }
-        let geometry = format!(
-            "{field}/{}/arbitrary/n{n}/k{}/tau{radius}/s{}/ell{}/D{}",
-            backend_name::<F>(),
-            max_degree + 1,
-            parameters.multiplicity(),
-            parameters.y_degree(),
-            parameters.weighted_degree()
-        );
-        group.throughput(Throughput::Elements(
-            parameters.resources().constraints() as u64
-        ));
-
-        let ((scratch, output), koetter_allocations) = measure_allocations(|| {
-            let mut scratch = KoetterScratch::new();
-            let mut output = BivariatePolynomial::zero();
-            interpolate_koetter_into::<F>(
-                parameters,
-                &points,
-                &received,
-                &mut scratch,
-                &mut output,
-            )
-            .unwrap();
-            (scratch, output)
-        });
-        black_box((&scratch, &output));
-        report_allocations(
-            &format!("interpolation/forced-koetter/{geometry}/prepared-false"),
-            koetter_allocations,
-        );
-        let (module_output, module_allocations) = measure_allocations(|| {
-            interpolate_module::<F>(parameters, &points, &received).unwrap()
-        });
-        black_box(&module_output);
-        report_allocations(
-            &format!("interpolation/forced-module/{geometry}/prepared-false"),
-            module_allocations,
-        );
-
-        let mut scratch = KoetterScratch::new();
-        let mut output = BivariatePolynomial::zero();
-        interpolate_koetter_into::<F>(parameters, &points, &received, &mut scratch, &mut output)
-            .unwrap();
-        let plan: InterpolationPlan<F> = InterpolationPlan::new(parameters, &points).unwrap();
-        let mut module_scratch = ModuleScratch::new();
-        let mut module_output = BivariatePolynomial::zero();
-        interpolate_module_into(
-            parameters,
-            &points,
-            &received,
-            &plan,
-            None,
-            &mut module_scratch,
-            &mut module_output,
-        )
-        .unwrap();
-        group.bench_function(
-            BenchmarkId::new("forced-koetter", format!("{geometry}/prepared-true")),
-            |bencher| {
-                bencher.iter(|| {
-                    interpolate_koetter_into::<F>(
-                        parameters,
-                        black_box(&points),
-                        black_box(&received),
-                        &mut scratch,
-                        &mut output,
-                    )
-                    .unwrap();
-                    black_box(&output);
-                });
-            },
-        );
-        group.bench_function(
-            BenchmarkId::new("forced-module", format!("{geometry}/prepared-false")),
-            |bencher| {
-                bencher.iter(|| {
-                    black_box(
-                        interpolate_module::<F>(
-                            parameters,
-                            black_box(&points),
-                            black_box(&received),
-                        )
-                        .unwrap(),
-                    );
-                });
-            },
-        );
-        group.bench_function(
-            BenchmarkId::new("forced-module", format!("{geometry}/prepared-true")),
-            |bencher| {
-                bencher.iter(|| {
-                    interpolate_module_into(
-                        parameters,
-                        black_box(&points),
-                        black_box(&received),
-                        &plan,
-                        None,
-                        &mut module_scratch,
-                        &mut module_output,
-                    )
-                    .unwrap();
-                    black_box(&module_output);
-                });
-            },
-        );
-    }
+fn calib_limits() -> Limits {
+    Limits::new(32, 64, 100_000, usize::MAX, usize::MAX, 1_000_000, 128)
 }
 
-fn run_domain<F: ButterflyKernels>(
+fn deterministic_message<F: FieldBuffer>(dimension: usize, mut seed: u64) -> Polynomial<F> {
+    let mut coeffs = Vec::with_capacity(dimension);
+    for _ in 0..dimension {
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        let idx = (seed as u128) % F::ORDER;
+        coeffs.push(Elem::<F>::from_index(idx).expect("index < field order"));
+    }
+    Polynomial::from_coefficients(&coeffs).expect("valid message polynomial")
+}
+
+fn arbitrary_points<F: FieldBuffer>(n: usize, start: u128) -> Vec<Elem<F>> {
+    (0..n)
+        .map(|i| Elem::<F>::from_index(start + i as u128).expect("point fits field order"))
+        .collect()
+}
+
+fn configure_calibration_group(
     group: &mut criterion::BenchmarkGroup<'_, criterion::measurement::WallTime>,
-    field: &str,
 ) {
-    use gs_engine::{EvaluationDomain, InterpolationPlan};
+    group.sample_size(10);
+    group.warm_up_time(Duration::from_millis(150));
+    group.measurement_time(Duration::from_millis(400));
+}
 
-    for n in [8_usize, 16, 32, 64, 128] {
-        let max_degree = n / 3;
-        let radius = n * 2 / 5;
-        let parameters =
-            GsParameters::search::<F>(n, max_degree, radius, PARAMETER_LIMITS).unwrap();
+fn gs_calibration<F: FieldBuffer + BinaryField>(c: &mut Criterion) {
+    eprintln!(
+        "interpolation/gs_routes: backend={:?}",
+        fgf::backend_for::<F>()
+    );
+    let limits = calib_limits();
+    let lengths = [15usize, 31, 63, 127, 255];
+    let rates = [("r1_4", 1usize, 4usize), ("r1_2", 1, 2), ("r3_4", 3, 4)];
+    let routes = [
+        ("koetter", InterpolationRoute::Koetter),
+        ("module", InterpolationRoute::Module),
+        ("uniform_reencode", InterpolationRoute::UniformReencode),
+    ];
 
-        for (domain_name, domain) in [
-            (
-                "additive",
-                EvaluationDomain::<F>::additive_subspace(n).unwrap(),
-            ),
-            (
-                "affine",
-                EvaluationDomain::<F>::affine_coset(n, element::<F>(1 << (F::BITS - 1))).unwrap(),
-            ),
-        ] {
-            let points = domain.points();
-            let message = generated_polynomial::<F>(max_degree + 1, 0x1a2b_0000 + n as u64);
-            let mut received = message.evaluate_many(points).unwrap();
-            for (offset, value) in received[n - radius..].iter_mut().enumerate() {
-                *value = value.add(element::<F>((offset + 1) as u64));
-            }
-            let geometry = format!(
-                "{field}/{}/{domain_name}/n{n}/k{}/tau{radius}/s{}/ell{}/D{}",
-                backend_name::<F>(),
-                max_degree + 1,
-                parameters.multiplicity(),
-                parameters.y_degree(),
-                parameters.weighted_degree()
-            );
-            group.throughput(Throughput::Elements(
-                parameters.resources().constraints() as u64
-            ));
+    let mut group = c.benchmark_group("interpolation/gs_routes");
+    configure_calibration_group(&mut group);
 
-            // Plan construction benchmark: Newton vs transform.
-            group.bench_function(BenchmarkId::new("plan-newton", &geometry), |bencher| {
-                bencher
-                    .iter(|| InterpolationPlan::<F>::new(parameters, black_box(points)).unwrap());
-            });
-            group.bench_function(BenchmarkId::new("plan-transform", &geometry), |bencher| {
-                bencher.iter(|| {
-                    InterpolationPlan::<F>::new_with_domain(parameters, black_box(&domain)).unwrap()
-                });
-            });
+    for &n in &lengths {
+        let points = arbitrary_points::<F>(n, 1);
+        for &(rate_label, num, den) in &rates {
+            let k = ((n * num) / den).max(1);
+            let msg = deterministic_message::<F>(k, 0xC0DE_0001 ^ (n as u64));
+            let codeword: Vec<Elem<F>> = points.iter().map(|&x| msg.evaluate(x)).collect();
 
-            // Prepared module interpolation with transform received-word path.
-            let plan = InterpolationPlan::<F>::new_with_domain(parameters, &domain).unwrap();
-            let mut module_scratch = ModuleScratch::new();
-            let mut module_output = BivariatePolynomial::zero();
-            interpolate_module_into(
-                parameters,
-                points,
-                &received,
-                &plan,
-                Some(&domain),
-                &mut module_scratch,
-                &mut module_output,
-            )
-            .unwrap();
-            group.bench_function(
-                BenchmarkId::new("forced-module", format!("{geometry}/prepared-true")),
-                |bencher| {
-                    bencher.iter(|| {
-                        interpolate_module_into(
-                            parameters,
-                            black_box(points),
-                            black_box(&received),
-                            &plan,
-                            Some(&domain),
-                            &mut module_scratch,
-                            &mut module_output,
-                        )
-                        .unwrap();
-                        black_box(&module_output);
+            for s in 1usize..=4 {
+                let constraints = n * s * (s + 1) / 2;
+                let bounds =
+                    InterpolationBounds::for_cost(k - 1, constraints, limits.max_y_degree())
+                        .expect("feasible calibration bounds");
+                let d = bounds.weighted_degree();
+                let radius = n.saturating_sub(d / s + 1);
+                let params =
+                    GsParams::new(n, k, radius, s, bounds.y_degree(), d, limits).expect("params");
+                let domain = EvaluationDomain::<F>::arbitrary(points.clone()).expect("domain");
+                let decoder = gs::Decoder::new_binary(domain, params, limits)
+                    .expect("decoder")
+                    .with_selection(Selection::WithinRadius)
+                    .with_candidate_order(CandidateOrder::Canonical);
+
+                let mut received = codeword.clone();
+                for cell in received.iter_mut().take(radius.min(n)) {
+                    *cell = cell.add(Elem::<F>::ONE);
+                }
+
+                let mut ws = decoder.workspace().expect("ws");
+                let mut list = decoder.candidate_list().expect("list");
+                for &(route_label, route) in &routes {
+                    decode_gs_with_route(&decoder, &received, &mut ws, &mut list, route)
+                        .expect("warmup gs route");
+                    let id = format!("n{n}/{rate_label}/s{s}/{route_label}");
+                    group.bench_function(id, |b| {
+                        b.iter(|| {
+                            let rep = decode_gs_with_route(
+                                &decoder,
+                                black_box(&received),
+                                &mut ws,
+                                &mut list,
+                                route,
+                            )
+                            .expect("gs route");
+                            black_box(rep);
+                        });
                     });
-                },
-            );
+                }
+            }
         }
     }
-}
-
-fn interpolation(criterion: &mut Criterion) {
-    let mut group = criterion.benchmark_group("interpolation");
-    group.warm_up_time(Duration::from_secs(1));
-    group.measurement_time(Duration::from_secs(3));
-    group.sample_size(20);
-    run_field::<Gf8B>(&mut group, "gf8");
-    run_field::<Gf16>(&mut group, "gf16");
-    run_domain::<Gf8B>(&mut group, "gf8");
-    run_domain::<Gf16>(&mut group, "gf16");
     group.finish();
 }
 
-criterion_group!(benches, interpolation);
+fn kv_calibration<F: FieldBuffer + BinaryField>(c: &mut Criterion) {
+    eprintln!(
+        "interpolation/kv_routes: backend={:?}",
+        fgf::backend_for::<F>()
+    );
+    let limits = calib_limits();
+    let lengths = [15usize, 31, 63, 127, 255];
+    let rates = [("r1_2", 1usize, 2usize), ("r3_4", 3, 4)];
+    let budgets = [16usize, 48, 128, 512];
+    let routes = [
+        ("koetter", InterpolationRoute::Koetter),
+        ("module", InterpolationRoute::Module),
+        ("factored_reencode", InterpolationRoute::FactoredKvReencode),
+    ];
+
+    let mut group = c.benchmark_group("interpolation/kv_routes");
+    configure_calibration_group(&mut group);
+
+    for &n in &lengths {
+        let points = arbitrary_points::<F>(n, 1);
+        for &(rate_label, num, den) in &rates {
+            let k = ((n * num) / den).max(1);
+            let msg = deterministic_message::<F>(k, 0x50F7_0001 ^ (n as u64));
+
+            let mut offsets = Vec::with_capacity(n + 1);
+            offsets.push(0);
+            let mut entries = Vec::with_capacity(n * 2);
+            let omitted = vec![Omitted::Background(-8.0); n];
+            let noisy = (n / 8).max(1);
+            for (coord, &x) in points.iter().enumerate() {
+                let sym = msg.evaluate(x);
+                let alt_idx = (sym.to_index() + 1) % F::ORDER;
+                let alt = Elem::<F>::from_index(alt_idx).expect("alt");
+                if coord < noisy {
+                    entries.push(SparseSymbol {
+                        symbol: sym,
+                        log_likelihood: -0.25,
+                    });
+                    entries.push(SparseSymbol {
+                        symbol: alt,
+                        log_likelihood: 0.0,
+                    });
+                } else {
+                    entries.push(SparseSymbol {
+                        symbol: sym,
+                        log_likelihood: 0.0,
+                    });
+                    entries.push(SparseSymbol {
+                        symbol: alt,
+                        log_likelihood: -4.0,
+                    });
+                }
+                offsets.push(entries.len());
+            }
+            let sparse = SparseView::<F>::new(&offsets, &entries, &omitted).expect("sparse view");
+
+            for &budget_cost in &budgets {
+                let domain = EvaluationDomain::<F>::arbitrary(points.clone()).expect("domain");
+                let config = Config::new(k, Budget::Cost(budget_cost), Assignment::Greedy);
+                let decoder = kv::Decoder::new_binary(domain, config, limits).expect("kv decoder");
+                let mut ws = decoder.workspace().expect("ws");
+                let mut list = decoder.candidate_list().expect("list");
+
+                for &(route_label, route) in &routes {
+                    decode_kv_sparse_with_route(&decoder, sparse, &mut ws, &mut list, route)
+                        .expect("warmup kv route");
+                    let id = format!("n{n}/{rate_label}/C{budget_cost}/{route_label}");
+                    group.bench_function(id, |b| {
+                        b.iter(|| {
+                            let rep = decode_kv_sparse_with_route(
+                                &decoder,
+                                black_box(sparse),
+                                &mut ws,
+                                &mut list,
+                                route,
+                            )
+                            .expect("kv route");
+                            black_box(rep);
+                        });
+                    });
+                }
+            }
+        }
+    }
+    group.finish();
+}
+
+fn nonuniform_interpolator_calibration<F: FieldBuffer + BinaryField>(c: &mut Criterion) {
+    eprintln!(
+        "interpolation/interpolator: backend={:?}",
+        fgf::backend_for::<F>()
+    );
+    let limits = calib_limits();
+    let lengths = [15usize, 31, 63, 127, 255];
+    let routes = [
+        ("koetter", InterpolationRoute::Koetter),
+        ("module", InterpolationRoute::Module),
+    ];
+
+    let mut group = c.benchmark_group("interpolation/interpolator");
+    configure_calibration_group(&mut group);
+
+    for &n in &lengths {
+        let k = (n / 2).max(1);
+        let points = arbitrary_points::<F>(n, 1);
+        let domain = EvaluationDomain::<F>::arbitrary(points).expect("domain");
+        let interp = Interpolator::new_binary(domain, limits).expect("interpolator");
+
+        let mut offsets = Vec::with_capacity(n + 1);
+        offsets.push(0);
+        let mut entries = Vec::with_capacity(n * 2);
+        for coord in 0..n {
+            let s0 = Elem::<F>::from_index((coord as u128 * 7 + 1) % F::ORDER).unwrap();
+            if coord % 3 == 0 {
+                let s1 = Elem::<F>::from_index((coord as u128 * 13 + 5) % F::ORDER).unwrap();
+                let mut row = vec![
+                    Multiplicity {
+                        symbol: s0,
+                        multiplicity: 2,
+                    },
+                    Multiplicity {
+                        symbol: s1,
+                        multiplicity: 1,
+                    },
+                ];
+                row.sort_by_key(|entry| entry.symbol.to_index());
+                row.dedup_by_key(|entry| entry.symbol.to_index());
+                entries.extend_from_slice(&row);
+            } else {
+                entries.push(Multiplicity {
+                    symbol: s0,
+                    multiplicity: 1 + (coord % 2),
+                });
+            }
+            offsets.push(entries.len());
+        }
+
+        let matrix = MatrixView::<F>::new(&offsets, &entries).expect("matrix view");
+        let bounds = InterpolationBounds::for_cost(k - 1, matrix.cost(), limits.max_y_degree())
+            .expect("bounds");
+        let mut ws = interp.workspace().expect("ws");
+        let mut poly = BivariatePolynomial::zero();
+
+        for &(route_label, route) in &routes {
+            interpolate_with_route(&interp, matrix, bounds, &mut ws, &mut poly, route)
+                .expect("warmup interpolator");
+            assert!(
+                verify_hasse_rows(poly.y_coefficients(), interp.points(), matrix)
+                    .expect("hasse verify")
+            );
+
+            let id = format!("n{n}_k{k}_C{}/{route_label}", matrix.cost());
+            group.bench_function(id, |b| {
+                b.iter(|| {
+                    let rep = interpolate_with_route(
+                        &interp,
+                        black_box(matrix),
+                        bounds,
+                        &mut ws,
+                        &mut poly,
+                        route,
+                    )
+                    .expect("interpolate");
+                    black_box(rep);
+                });
+            });
+        }
+    }
+    group.finish();
+}
+
+fn interpolation_benches(c: &mut Criterion) {
+    gs_calibration::<Gf8B>(c);
+    kv_calibration::<Gf8B>(c);
+    nonuniform_interpolator_calibration::<Gf8B>(c);
+}
+
+criterion_group!(benches, interpolation_benches);
 criterion_main!(benches);

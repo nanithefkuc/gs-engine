@@ -1,156 +1,323 @@
+//! Typed error definitions for `gs-engine`.
+//!
+//! Public errors stay strictly backend-opaque (`A2`) and distinguish layout
+//! overflows, allocation refusals, explicit resource caps, parameter
+//! infeasibility, and malformed soft/multiplicity inputs cleanly.
+
+use core::error::Error as CoreError;
 use core::fmt;
 
-/// Failure while validating a decoder configuration or reserving its storage.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ConfigError {
-    /// A required count is zero.
-    ZeroParameter {
-        /// Name of the zero-valued parameter.
-        parameter: &'static str,
-    },
-    /// The candidate polynomial degree is incompatible with the code length.
-    DegreeOutOfRange {
-        /// Maximum allowed candidate degree.
-        max_degree: usize,
-        /// Number of evaluation points.
-        code_length: usize,
-    },
-    /// The requested radius leaves no agreement position.
-    RadiusOutOfRange {
-        /// Requested Hamming radius.
-        target_radius: usize,
-        /// Number of evaluation points.
-        code_length: usize,
-    },
-    /// The requested code has more points than the field contains.
-    FieldCapacityExceeded {
-        /// Number of requested evaluation points.
-        code_length: usize,
-        /// Number of elements in the selected field.
-        field_order: u128,
-    },
-    /// A derived length or byte count cannot be represented by [`usize`].
+use poly_ring::{
+    AlekhnovichError, AllocationError, ArbitraryDomainError, RemainderError, ResourceLimitError,
+    RothRuckensteinError,
+};
+use polymat::{MatrixError, ReduceError};
+use softmetric::MetricError;
+
+/// Failure returned by `gs-engine` planning, assignment, interpolation, or decoding.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Error {
+    /// A byte count, index, monomial count, or buffer layout overflows `usize`.
     GeometryOverflow {
-        /// Name of the value whose calculation overflowed.
-        context: &'static str,
+        /// Static description of the overflowing resource.
+        resource: &'static str,
     },
-    /// A feasible geometry exceeds a caller-provided resource limit.
-    ResourceLimitExceeded {
+    /// Heap buffer reservation failed for `bytes`.
+    ReserveFailed {
+        /// Requested reservation size in bytes.
+        bytes: usize,
+    },
+    /// Operation demand exceeded a caller-configured [`crate::params::Limits`] bound.
+    ResourceLimit {
         /// Name of the bounded resource.
         resource: &'static str,
-        /// Amount required by the parameter tuple.
+        /// Required amount for the operation.
         required: usize,
-        /// Maximum amount permitted by the caller.
+        /// Configured ceiling.
         limit: usize,
     },
-    /// The interpolation monomial space cannot satisfy all constraints.
+    /// No feasible GS `(multiplicity, y_degree, weighted_degree)` exists for the parameters.
+    NoFeasibleParameters {
+        /// Number of non-erased active coordinates.
+        active: usize,
+        /// Code dimension `k`.
+        dimension: usize,
+        /// Requested decoding radius.
+        radius: usize,
+    },
+    /// Non-erased evaluation points do not determine a degree-`< k` message polynomial.
+    InsufficientSupport {
+        /// Active coordinate count.
+        active: usize,
+        /// Code dimension `k`.
+        dimension: usize,
+    },
+    /// Candidate bivariate monomial space `A(D, l)` does not strictly exceed constraint cost `C`.
     InsufficientInterpolationSpace {
-        /// Available interpolation monomials.
+        /// Available monomial count `A(D, l)`.
         monomials: usize,
-        /// Multiplicity constraints to satisfy.
+        /// Imposed linear constraint count `C`.
         constraints: usize,
     },
-    /// The weighted-degree bound does not force an agreeing candidate to be a root.
+    /// Selected GS `(weighted_degree, multiplicity, radius)` cannot certify `radius`-bounded agreement.
     InsufficientAgreement {
-        /// Weighted-degree bound of the interpolation polynomial.
+        /// Weighted degree bound `D`.
         weighted_degree: usize,
-        /// Root multiplicity supplied by the target agreement.
-        agreement_multiplicity: usize,
+        /// Required multiplicity score `s * (active - radius)`.
+        agreement_score: usize,
     },
-    /// No tuple inside the search bounds reaches the requested radius.
-    NoFeasibleParameters {
-        /// Requested Hamming radius.
-        target_radius: usize,
-        /// Largest multiplicity searched.
-        max_multiplicity: usize,
-        /// Largest interpolation `Y`-degree searched.
-        max_y_degree: usize,
+    /// Duplicate symbol coordinate supplied for the same interpolation point / sparse row.
+    DuplicateSymbol {
+        /// Coordinate index in `[0, rows)`.
+        coordinate: usize,
     },
-    /// Storage for a validated geometry could not be reserved.
-    AllocationFailed {
-        /// Name of the buffer being allocated.
-        context: &'static str,
-        /// Number of elements requested.
-        elements: usize,
-        /// Size of each element in bytes.
-        element_size: usize,
+    /// Soft reliability value is `NaN`, `+inf`, or outside valid finite domain at `coordinate`.
+    InvalidReliability {
+        /// Coordinate index in `[0, rows)`.
+        coordinate: usize,
     },
+    /// Every symbol at `coordinate` has zero probability / `-inf` log-likelihood.
+    ImpossibleRow {
+        /// Coordinate index in `[0, rows)`.
+        coordinate: usize,
+    },
+    /// Configured KV assignment budget could not be satisfied cleanly (e.g. cost cap undershot or empty support).
+    UnsatisfiedAssignmentBudget {
+        /// Requested assignment budget or total.
+        requested: usize,
+        /// Assigned total achieved or realizable.
+        assigned: usize,
+    },
+    /// All rows are uninformative (erased/uniform) under a sparse/KV decode call.
+    NoInformation,
 }
 
-impl fmt::Display for ConfigError {
+impl fmt::Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::ZeroParameter { parameter } => {
-                write!(formatter, "{parameter} must be nonzero")
+        match self {
+            Self::GeometryOverflow { resource } => {
+                write!(formatter, "geometry overflow computing {resource}")
             }
-            Self::DegreeOutOfRange {
-                max_degree,
-                code_length,
-            } => write!(
-                formatter,
-                "maximum candidate degree {max_degree} must be below code length {code_length}"
-            ),
-            Self::RadiusOutOfRange {
-                target_radius,
-                code_length,
-            } => write!(
-                formatter,
-                "target radius {target_radius} must be below code length {code_length}"
-            ),
-            Self::FieldCapacityExceeded {
-                code_length,
-                field_order,
-            } => write!(
-                formatter,
-                "code length {code_length} exceeds the field order {field_order}"
-            ),
-            Self::GeometryOverflow { context } => {
-                write!(
-                    formatter,
-                    "{context} exceeds the platform's addressable geometry"
-                )
+            Self::ReserveFailed { bytes } => {
+                write!(formatter, "failed to reserve {bytes} bytes")
             }
-            Self::ResourceLimitExceeded {
+            Self::ResourceLimit {
                 resource,
                 required,
                 limit,
-            } => write!(
-                formatter,
-                "{resource} requires {required}, exceeding the configured limit {limit}"
-            ),
+            } => {
+                write!(
+                    formatter,
+                    "{resource} requires {required}, exceeding configured limit {limit}"
+                )
+            }
+            Self::NoFeasibleParameters {
+                active,
+                dimension,
+                radius,
+            } => {
+                write!(
+                    formatter,
+                    "no feasible GS parameters for active={active}, k={dimension}, radius={radius}"
+                )
+            }
+            Self::InsufficientSupport { active, dimension } => {
+                write!(
+                    formatter,
+                    "insufficient active support {active} for code dimension {dimension}"
+                )
+            }
             Self::InsufficientInterpolationSpace {
                 monomials,
                 constraints,
-            } => write!(
-                formatter,
-                "{monomials} interpolation monomials cannot satisfy {constraints} constraints"
-            ),
+            } => {
+                write!(
+                    formatter,
+                    "interpolation monomial count {monomials} must exceed constraint cost {constraints}"
+                )
+            }
             Self::InsufficientAgreement {
                 weighted_degree,
-                agreement_multiplicity,
-            } => write!(
-                formatter,
-                "weighted degree {weighted_degree} is not below agreement multiplicity {agreement_multiplicity}"
-            ),
-            Self::NoFeasibleParameters {
-                target_radius,
-                max_multiplicity,
-                max_y_degree,
-            } => write!(
-                formatter,
-                "no parameters reach radius {target_radius} with multiplicity <= {max_multiplicity} and Y-degree <= {max_y_degree}"
-            ),
-            Self::AllocationFailed {
-                context,
-                elements,
-                element_size,
-            } => write!(
-                formatter,
-                "could not reserve {elements} elements of {element_size} bytes for {context}"
+                agreement_score,
+            } => {
+                write!(
+                    formatter,
+                    "weighted degree {weighted_degree} must be strictly less than agreement score {agreement_score}"
+                )
+            }
+            Self::DuplicateSymbol { coordinate } => {
+                write!(formatter, "duplicate symbol at coordinate {coordinate}")
+            }
+            Self::InvalidReliability { coordinate } => {
+                write!(
+                    formatter,
+                    "invalid soft reliability at coordinate {coordinate}"
+                )
+            }
+            Self::ImpossibleRow { coordinate } => {
+                write!(
+                    formatter,
+                    "all symbols impossible at coordinate {coordinate}"
+                )
+            }
+            Self::UnsatisfiedAssignmentBudget {
+                requested,
+                assigned,
+            } => {
+                write!(
+                    formatter,
+                    "assignment budget {requested} could not be realized (assigned {assigned})"
+                )
+            }
+            Self::NoInformation => {
+                write!(formatter, "soft input contains no informative coordinates")
+            }
+        }
+    }
+}
+
+impl CoreError for Error {}
+
+impl From<AllocationError> for Error {
+    fn from(error: AllocationError) -> Self {
+        let Some(bytes) = error.elements.checked_mul(error.element_size) else {
+            return Self::GeometryOverflow {
+                resource: error.context,
+            };
+        };
+        Self::ReserveFailed { bytes }
+    }
+}
+
+impl From<RemainderError> for Error {
+    fn from(error: RemainderError) -> Self {
+        match error {
+            RemainderError::Allocation(alloc) => Self::from(alloc),
+            _ => unreachable!(
+                "gs-engine only invokes polynomial division by validated nonzero divisors"
             ),
         }
     }
 }
 
-#[cfg(feature = "std")]
-impl std::error::Error for ConfigError {}
+impl From<ArbitraryDomainError> for Error {
+    fn from(error: ArbitraryDomainError) -> Self {
+        match error {
+            ArbitraryDomainError::Allocation(alloc) => Self::from(alloc),
+            ArbitraryDomainError::DuplicatePoint(_) => {
+                unreachable!("gs-engine validates support points prior to arbitrary interpolation")
+            }
+            _ => unreachable!("auditable upstream ArbitraryDomainError variant"),
+        }
+    }
+}
+
+impl Error {
+    #[allow(dead_code)]
+    pub(crate) fn from_matrix_error(
+        error: &MatrixError,
+        element_bytes: usize,
+        entry_bytes: usize,
+    ) -> Self {
+        match error {
+            MatrixError::GeometryOverflow { context } => {
+                Self::GeometryOverflow { resource: context }
+            }
+            MatrixError::AllocationFailed { entries } => {
+                let Some(bytes) = entries.checked_mul(entry_bytes) else {
+                    return Self::GeometryOverflow {
+                        resource: "matrix workspace",
+                    };
+                };
+                Self::ReserveFailed { bytes }
+            }
+            MatrixError::Polynomial(alloc) => Self::from(*alloc),
+            MatrixError::Reduction(ReduceError::AllocationFailed { entries }) => {
+                let Some(bytes) =
+                    entries.checked_mul(element_bytes.max(core::mem::size_of::<Option<usize>>()))
+                else {
+                    return Self::GeometryOverflow {
+                        resource: "module reduction schedule",
+                    };
+                };
+                Self::ReserveFailed { bytes }
+            }
+            _ => unreachable!("gs-engine constructs valid matrices and shifts for polymat"),
+        }
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn from_metric_error(error: &MetricError) -> Self {
+        match *error {
+            MetricError::InvalidReliability { row, .. } => {
+                Self::InvalidReliability { coordinate: row }
+            }
+            MetricError::ImpossibleRow { row } => Self::ImpossibleRow { coordinate: row },
+            MetricError::UnnormalizedRow { row } => Self::InvalidReliability { coordinate: row },
+            _ => unreachable!("gs-engine validates view geometry prior to softmetric dispatch"),
+        }
+    }
+
+    pub(crate) fn from_roth_ruckenstein(error: RothRuckensteinError) -> Self {
+        match error {
+            RothRuckensteinError::Allocation(alloc) => Self::from(alloc),
+            RothRuckensteinError::ResourceLimit(ResourceLimitError {
+                resource,
+                required,
+                limit,
+                ..
+            }) => Self::ResourceLimit {
+                resource: map_root_resource_label(resource),
+                required,
+                limit,
+            },
+            RothRuckensteinError::ZeroBivariatePolynomial(_) => {
+                unreachable!(
+                    "interpolated bivariate polynomial passed to root extraction must be nonzero"
+                )
+            }
+            _ => unreachable!("auditable upstream RothRuckensteinError variant"),
+        }
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn from_alekhnovich(error: AlekhnovichError) -> Self {
+        match error {
+            AlekhnovichError::Allocation(alloc) => Self::from(alloc),
+            AlekhnovichError::ResourceLimit(ResourceLimitError {
+                resource,
+                required,
+                limit,
+                ..
+            }) => Self::ResourceLimit {
+                resource: map_root_resource_label(resource),
+                required,
+                limit,
+            },
+            AlekhnovichError::ZeroBivariatePolynomial(_) => {
+                unreachable!(
+                    "interpolated bivariate polynomial passed to root extraction must be nonzero"
+                )
+            }
+            _ => unreachable!("auditable upstream AlekhnovichError variant"),
+        }
+    }
+}
+
+fn map_root_resource_label(upstream: &'static str) -> &'static str {
+    if upstream.contains("work item") {
+        "root work items"
+    } else if upstream.contains("output root") {
+        "output roots"
+    } else if upstream.contains("scratch") {
+        "root extraction scratch bytes"
+    } else if upstream.contains("coefficient")
+        || upstream.contains("family")
+        || upstream.contains("families")
+    {
+        "root extraction intermediate coefficients"
+    } else {
+        "root extraction resource"
+    }
+}

@@ -1,204 +1,124 @@
-# Benchmark record
+# Benchmarks
 
-Every automatic strategy decision in `gs-engine` resolves through the pure
-selectors in `src/cost.rs`. This file is the provenance for the crossover
-constants those selectors compare against: what set each number, on which
-hardware, and how to reproduce it. Source comments carry only a one-line
-summary and a pointer here.
+## How to Read These Results
+- Host order: `Intel Core i7-12700K (Golden Cove) / Intel Core i5-1135G7 (Willow Cove)` (`-` means not measured or unsupported).
+- Direction: lower latency (`ns/op` and `ns/batch`) is better.
+- Geometry & byte accounting: `RS(n, k)` over field `F` encodes `k` message symbols
+  into `n` evaluation points of `F`. Hard-decision GS runs `gs::Decoder::decode_into`
+  at target Hamming radius `tau`; soft-decision KV runs `kv::Decoder` (`assign_into`,
+  `assign_sparse_into`, `decode_into`, `decode_sparse_into`) at constraint budget `C`;
+  batch measurements cover `16`-frame and `64`-frame batches (`decode_batch_into` vs
+  `decode_batch_par_into`). Decoder preparation, workspace allocation, and one
+  recovery warmup run outside the timed region.
+- Reproduction: 3-round medians via `just bench save <target>` / `just bench compare <target>`
+  under `etale-bench` pinned to `ETALE_CORE` (`gs`, `kv`, `batch`; `--warm-up-time 1 --measurement-time 2 --sample-size 30`).
 
-## Reproducing
+## Hosts & Provenance
 
-The Criterion corpus and the machine/toolchain metadata are produced by one
-command:
+| Host | Microarchitecture | Native Tier | OS | Rust | Revision |
+| --- | --- | --- | --- | --- | --- |
+| Intel Core i7-12700K | Golden Cove | v3_gfni_crypto | Linux 7.2.6 x86_64 | rustc 1.100.1 | 0.2.0 |
+| Intel Core i5-1135G7 | Willow Cove | v4x | Linux 7.2.7 x86_64 | rustc 1.100.1 | 0.2.0 |
 
-```sh
-scripts/run.sh                      # full stage + end-to-end corpus
-scripts/profile.sh                  # Linux perf counters, all three tiers
-```
+## Guruswami–Sudan Hard-Decision Decoding (Native Best Tier)
 
-`scripts/run.sh` records, alongside the results, `uname -a`, `rustc -Vv`,
-`cargo -V`, `lscpu`, the selected `fgf` backend, and the HEAD revision of every
-ecosystem dependency (`fgf`, `butterfly-fft`, `gfm`, `simdispatch`). The forced
-strategies used to bracket each crossover are exercised by the benchmark groups
-below via the public override APIs:
+| Field | Code | Radius | `gs::Decoder::decode_into` (ns/op) |
+| --- | --- | ---: | ---: |
+| `GF(2^16)` | `RS(15, 5)` | 6 | 32717 / 64654 |
+| `GF(2^8)` | `RS(63, 31)` | 17 | 81975 / 171630 |
+| `GF(2^8)` | `RS(255, 223)` | 16 | 104250 / 211230 |
+| `Goldilocks` NTT | `RS(64, 32)` | 17 | 1809500 / 2993900 |
+| `Goldilocks` NTT | `RS(128, 96)` | 16 | 334400 / 643550 |
+| `Mersenne31` | `RS(32, 16)` | 9 | 325080 / 640990 |
 
-- products — `ProductStrategy::{Schoolbook, Afft, Auto}`
-  (`cargo bench --all-features --bench products`);
-- scoring — `ScoringStrategy::{Horner, ButterflyFft, Auto}`
-  (`cargo bench --all-features --bench scoring`);
-- root extraction — `AlekhnovichLimits::with_roth_ruckenstein_crossover`
-  (`cargo bench --all-features --bench root_extraction`);
-- re-encoding — `GsPlan::with_reencode(true|false)`
-  (`cargo bench --bench reencode`);
-- interpolation and end-to-end — `--bench interpolation`, `--bench decoder`.
+## Kötter–Vardy Soft-Decision Decoding (Native Best Tier)
 
-## Reference host
+| Field | Code | Input | Budget | Assign (ns/op) | Decode (ns/op) |
+| --- | --- | --- | ---: | ---: | ---: |
+| `GF(2^4)` | `RS(15, 7)` | Dense `QaryView` | 60 | 7498 / 15914 | 43326 / 92222 |
+| `GF(2^4)` | `RS(15, 7)` | Sparse `SparseView` | 60 | - / - | 38342 / 81678 |
+| `GF(2^8)` | `RS(15, 7)` | Dense `QaryView` | 60 | 94674 / 199050 | 108570 / 225090 |
+| `GF(2^8)` | `RS(15, 7)` | Sparse `SparseView` | 60 | - / - | 13833 / 25587 |
+| `GF(2^8)` | `RS(63, 31)` | Dense `QaryView` | 250 | 402290 / 836710 | 484240 / 1016100 |
+| `GF(2^8)` | `RS(63, 31)` | Sparse `SparseView` | 250 | - / - | 64860 / 147750 |
+| `GF(2^8)` | `RS(255, 223)` | Dense `QaryView` | 512 | 1509200 / 3096200 | 1715700 / 3470000 |
+| `GF(2^8)` | `RS(255, 223)` | Sparse `SparseView` | 512 | - / - | 169150 / 324970 |
+| `Goldilocks` NTT | `RS(64, 32)` | Sparse `SparseView` | 250 | 11739 / 25606 | 540310 / 1014500 |
 
-The committed constants were set on the profile recorded under
-`scripts/profiles/2026-08-10-intel-core-ultra-7-258v/`:
+## Batch Decoding (Native Best Tier)
 
-- CPU: Intel Core Ultra 7 258V (8 cores, 1 thread/core);
-- selected `fgf` backend: `v3_gfni_crypto` (GFNI, 64-byte lanes);
-- toolchain: rustc 1.93.0, LLVM 21.1.8, x86_64-unknown-linux-gnu;
-- kernel: Linux 7.1.6 x86_64.
+| Decoder | Code | Batch Size | Sequential (ns/batch) | Parallel (ns/batch) |
+| --- | --- | ---: | ---: | ---: |
+| `gs::Decoder` (`GF(2^16)`) | `RS(64, 16)` | 16 | 301900 / 641840 | 301220 / 654860 |
+| `gs::Decoder` (`GF(2^16)`) | `RS(64, 16)` | 64 | 1215400 / 2563900 | 1206600 / 2578500 |
+| `gs::Decoder` (`GF(2^8)`) | `RS(63, 31)` | 16 | 1356800 / 2921000 | 1378700 / 2944500 |
+| `gs::Decoder` (`GF(2^8)`) | `RS(63, 31)` | 64 | 5365300 / 11281000 | 5369400 / 11324000 |
+| `kv::Decoder` (`GF(2^8)`) | `RS(63, 31)` | 16 | 7650000 / 16484000 | 7660600 / 16494000 |
+| `kv::Decoder` (`GF(2^8)`) | `RS(63, 31)` | 64 | 30694000 / 63989000 | 30713000 / 64107000 |
 
-Scalar-backend constants were taken from the same host with the backend forced
-to the scalar degrade rung. A constant that has not been re-measured on a given
-backend keeps the conservative value (the one that switches to the heavier
-algorithm later).
+## Competitor Matrix
 
-## Interpolation — Kötter vs weak-Popov module
+Non-copyleft libraries were prioritized first: no direct non-copyleft Rust, C,
+or C++ library was found covering generic-field Guruswami–Sudan or
+Kötter–Vardy algebraic list decoding (`reed-solomon-erasure`,
+`reed-solomon-simd`, `schifra`, and `aff3ct` provide erasure or bounded-distance
+decoding only; `lambdaworks` under `Apache-2.0` ships only a BabyBear
+hint-assisted example that passes received values into root finding). Because no
+direct non-copyleft competitor exists, out-of-tree measurements for
+`DECODING 0.4` (`GPL-2.0-or-later`, C + GMP) and `Percy++` (`b0cbb083`,
+`GPL-2.0-only`, Cohn–Heninger lattice route, C++ + NTL 11.5.1 + GMP) are
+included here in `BENCHMARKS.md` only, interleaved in one session per host with
+`gs-engine` on identical problem vectors. Zero copyleft source code, APIs,
+calling conventions, or binaries exist anywhere in this repository.
 
-Selector: `select_interpolation`. Axis: code length `n`.
+| Field | Code | Radius | `gs-engine` (ns/op) | `DECODING 0.4` (ns/op) | `Percy++` (ns/op) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `GF(2^16)` | `RS(15, 5)` | 6 | 32717 / 64654 | 726094 / 1522545 | 764056 / 1283803 |
+| `GF(2^8)` | `RS(63, 31)` | 17 | 81975 / 171630 | 133569920 / 262048532 | 22432203 / 39624820 |
+| `GF(2^8)` | `RS(255, 223)` | 16 | 104250 / 211230 | 2684758 / 5572793 [^dec_sudan] | 2922917836 / 5284571410 |
+| `Goldilocks` NTT | `RS(64, 32)` | 17 | 1809500 / 2993900 | - / - [^dec_prime] | 63721073 / 106916208 |
+| `Goldilocks` NTT | `RS(128, 96)` | 16 | 334400 / 643550 | - / - [^dec_prime] | 100027835 / 176879224 |
+| `Mersenne31` | `RS(32, 16)` | 9 | 325080 / 640990 | - / - [^dec_prime] | 22609120 / 38877526 |
 
-| Constant | Value | Meaning |
-| --- | ---: | --- |
-| `MODULE_INTERPOLATION_CROSSOVER` | 8 | module backend at or above this `n` |
+[^dec_sudan]: DECODING 0.4 multiplicity-1 Sudan path; general-multiplicity Guruswami–Sudan exceeds available memory on this code.
+[^dec_prime]: Unmodified DECODING 0.4 fails on 31-bit and 64-bit prime fields.
 
-The module backend is ahead at `n = 8` for both GF8/GF16 and scalar/GFNI.
-Kötter remains marginally faster for scalar GF16 at `n = 4`, so the crossover is
-held at 8 rather than lowered.
+## Unstable Cells
 
-## Products — schoolbook vs additive FFT
+Cells with `> 5.0%` 3-round `(max - min) / median` spread across all measured
+sessions:
 
-Selector: `select_product`. Axes: full-product coefficient count, batch size,
-field order, backend. Binary-extension fields of order `<= 256` (GF8) never use
-AFFT: packed GFNI schoolbook stays ahead across the whole GF8 transform range.
-Values are the full-product coefficient count at or above which AFFT wins.
+| Host | Benchmark | Cell | 3-Round Spread |
+| --- | --- | --- | ---: |
+| Intel Core i5-1135G7 | `gs-engine` `kv` | `GF(2^8) RS(15, 7)` dense `assign_into` | 6.64% |
+| Intel Core i5-1135G7 | `gs-engine` `kv` | `GF(2^8) RS(15, 7)` dense `decode_into` | 6.03% |
+| Intel Core i5-1135G7 | `Percy++` | `Mersenne31 RS(32, 16)` (`tau=9`) | 5.91% |
 
-| Constant | Value | Batch | Backend |
-| --- | ---: | --- | --- |
-| `AFFT_PRODUCT_CROSSOVER` | `usize::MAX` | 1–3 | packed |
-| `AFFT_BATCH4_CROSSOVER` | 65 535 | 4–7 | packed |
-| `AFFT_BATCH8_CROSSOVER` | 32 767 | 8–15 | packed |
-| `AFFT_BATCH16_CROSSOVER` | 8 191 | ≥16 | packed |
-| `SCALAR_AFFT_PRODUCT_CROSSOVER` | 511 | 1–3 | scalar |
-| `SCALAR_AFFT_BATCH4_CROSSOVER` | 255 | 4–7 | scalar |
-| `SCALAR_AFFT_BATCH8_CROSSOVER` | 255 | 8–15 | scalar |
-| `SCALAR_AFFT_BATCH16_CROSSOVER` | 127 | ≥16 | scalar |
+All remaining cells exhibited `<= 3.69%` spread on `Intel Core i7-12700K` and
+`<= 4.93%` spread on `Intel Core i5-1135G7` (`<= 2.75%` across all other
+`gs-engine` cells on `Intel Core i5-1135G7`).
 
-For GF16 the packed schoolbook multiplication remained ahead over the full
-single-product transform range, so `AFFT_PRODUCT_CROSSOVER` is `usize::MAX`
-(AFFT is never auto-selected for a single packed product). Scalar crossovers are
-lower than the packed ones in every batch bucket — a scalar host adopts AFFT no
-later than a packed one — which is the ordering `cost::tests` asserts to guard
-against a held-out-backend inversion.
+## Caveats & Measurement Details
 
-## Candidate scoring — Horner vs butterfly FFT
-
-Selector: `select_scoring`. Axes: points, candidate count, backend. Values are
-the point count at or above which packed butterfly-FFT scoring wins; larger
-candidate batches amortize the transform and lower the crossover.
-
-| Constant | Value | Candidates |
-| --- | ---: | --- |
-| `BUTTERFLY_FFT_SINGLE_SCORING_CROSSOVER` | 256 | 1 |
-| `BUTTERFLY_FFT_BATCH2_SCORING_CROSSOVER` | 64 | 2–3 |
-| `BUTTERFLY_FFT_BATCH4_SCORING_CROSSOVER` | 64 | 4–7 |
-| `BUTTERFLY_FFT_BATCH8_SCORING_CROSSOVER` | 32 | 8–15 |
-| `BUTTERFLY_FFT_BATCH16_SCORING_CROSSOVER` | 16 | ≥16 |
-
-## Root extraction — Roth–Ruckenstein vs Alekhnovich
-
-Selector: `select_root`. Axes: weighted input coefficients, `Y`-coefficient
-count, target precision, backend.
-
-| Constant | Value | Meaning |
-| --- | ---: | --- |
-| `DEFAULT_ROTH_RUCKENSTEIN_CROSSOVER` | 20 000 | Roth–Ruckenstein at or below this weighted size |
-
-GF16/GFNI first favors divide-and-conquer at weighted size 20 485; the default
-keeps Roth–Ruckenstein through 20 000. On a scalar backend no divide-and-conquer
-win was observed in the measured range, so the adaptive default keeps
-Roth–Ruckenstein everywhere unless
-`AlekhnovichLimits::with_roth_ruckenstein_crossover` overrides it.
-
-The crossover is validated against real interpolation polynomials, not only the
-synthetic four-root product: the `interpolation-n{8,16,32}` fixtures in
-`cargo bench --bench root_extraction` decode a corrupted codeword and extract
-roots from the resulting `Q`. Their weighted sizes (15–63) and the synthetic
-tier up to 2 565 all keep Roth–Ruckenstein ahead of divide-and-conquer, so the
-conservative 20 000 crossover holds after the base-field factoring changes.
-
-Base-field factoring was made scratch-aware in the Alekhnovich leaf (pooled
-`FieldRootScratch` instead of a per-leaf allocation) and its modular Frobenius
-now uses characteristic-two squaring (`P^2 = sum a_i^2 X^{2i}`) instead of a
-general product. Forced divide-and-conquer root extraction is 30–48% faster
-across the GF8/GF16 synthetic and real-`Q` fixtures on the reference host
-(`cargo bench --bench root_extraction`), with no regression on the small real-`Q`
-geometries.
-
-## Re-encoding — direct vs factor-reduced module
-
-Selector: `select_reencode`. Axes: code length `n`, message length `k`, backend.
-Re-encoding zeroes the first `k` coordinates, decodes the shifted word over the
-remaining `n - k` support points with a factor-reduced module, then unshifts the
-candidates. It pays off only at high rate and sufficient length.
-
-| Constant | Value | Meaning |
-| --- | ---: | --- |
-| `REENCODE_RATE_NUMERATOR` / `REENCODE_RATE_DENOMINATOR` | 3 / 4 | re-encode at rate `k/n >= 3/4` |
-| `REENCODE_MIN_CODE_LENGTH` | 32 | never re-encode below this `n` |
-
-Warmed changed-word end-to-end decode, GF8 (`v3_gfni_crypto`), forced direct vs
-re-encoding (`cargo bench --bench reencode`):
-
-| Geometry | Direct | Re-encode | Speedup |
-| --- | ---: | ---: | ---: |
-| `n64 k48 tau8` (rate 3/4) | 46.7 µs | 45.2 µs | 1.03× |
-| `n64 k58 tau3` (rate 9/10) | 51.2 µs | 41.9 µs | 1.22× |
-| `n128 k96 tau16` (rate 3/4) | 201 µs | 143 µs | 1.41× |
-| `n128 k115 tau6` (rate 9/10) | 239 µs | 177 µs | 1.35× |
-
-The win grows with length and rate and covers the helper interpolation, received
-shift, and candidate unshift. Below `n = 32` the reduction never recovers that
-overhead, so the crossover holds the direct module there; tiny and low-rate
-geometries in the `end-to-end` corpus keep the direct path.
-
-## Parameter-search score
-
-`GsParameters::search` orders enumerated `(s, ell, D)` tuples with
-`cost::interpolation_work` + `cost::root_work` — the same interpolation and root
-models the selectors are built around — then by storage, `Y`-degree,
-multiplicity, and weighted degree. The score is an integer ordering key, not a
-wall-clock estimate; it exists so search deterministically picks one feasible
-tuple, never an infeasible one.
-
-## Parallel batch decode
-
-Selector: `GsPlan::decode_batch_into` spreads a batch across the Rayon pool only
-when the `parallel` feature is enabled and the word count reaches
-`PARALLEL_BATCH_CROSSOVER`; otherwise the batch decodes in order on the calling
-thread. Per-job work is one full `decode_into`, so the crossover keys on the
-number of independent words, not on per-word geometry.
-
-| Constant | Value | Meaning |
-| --- | ---: | --- |
-| `PARALLEL_BATCH_CROSSOVER` | 4 | spread a batch across the pool at or above this many words |
-
-The intra-decode parallelism constants (`PARALLEL_ROOT_FAMILY_CROSSOVER`,
-`PARALLEL_SCORING_CROSSOVER`) are scaffolded for future per-decode Rayon use and
-are not exercised by the current batch path; single-word `decode_into` stays
-sequential.
-
-Batch decode, `RAYON_NUM_THREADS=8`, `BATCH_SIZE = 16` words
-(`cargo bench --features parallel --bench parallel`), sequential per-word vs
-parallel batch, median wall time:
-
-| Geometry | Sequential | Parallel | Speedup |
-| --- | ---: | ---: | ---: |
-| GF8 `n64 k16 tau24` | 686 µs | 356 µs | 1.93× |
-| GF16 `n64 k16 tau24` | 1.11 ms | 510 µs | 2.18× |
-| GF8 `n32 k29 tau1` | 313 µs | 382 µs | 0.82× |
-| GF16 `n32 k29 tau1` | 448 µs | 467 µs | 0.96× |
-| GF8 `n16 k4 tau6` | 103 µs | 149 µs | 0.69× |
-| GF16 `n16 k4 tau6` | 152 µs | 163 µs | 0.93× |
-
-The win grows with per-word work: at `n64` the per-decode cost amortizes the
-pool overhead across 8 cores and the batch is ~2× faster; at `n16`–`n32` the
-per-decode work is too small to recover scheduling overhead, so the batch is
-no faster (and often slower) than in-order decode. The default crossover of 4
-words keeps tiny batches sequential; callers with large per-word geometries
-and many independent words see the speedup. Output is byte-identical to
-per-word `decode_into` in order, verified by `tests/parallel.rs` across
-repeated schedules and thread counts.
+- Every benchmark target constructs domains, decoders, and inputs, warms
+  caller-owned `Workspace` / `CandidateList` / `MultiplicityMatrix` buffers,
+  and checks planted message recovery before entering Criterion's timed loop.
+- Measurements run exclusively under `etale-bench` (`setarch -R`) pinned to a
+  single core via `taskset -c "$ETALE_CORE"` (which restricts `batch`
+  parallel `decode_batch_par_into` rows to single-core scheduling alongside
+  sequential rows), with interleaved 3-round execution within one session per
+  host.
+- Native per-field dispatch selects `v3_gfni_crypto` (`Intel Core i7-12700K`) or
+  `v4x` (`Intel Core i5-1135G7`) for `GF(2^8)` and `GF(2^16)`, `v3` (`Intel Core
+  i7-12700K`) or `v4x` (`Intel Core i5-1135G7`) for `Mersenne31` and
+  `Goldilocks`, and `scalar` for `GF(2^4)` on both hosts.
+- Deterministic common-random-number waterfall simulation parity is verified in
+  `tests/waterfall.rs` using `wchannel 0.2.0` (`dev-dependency`).
+- Out-of-tree competitor binaries (`DECODING 0.4` and `Percy++`) were built
+  natively outside the workspace, fed identical evaluation-point and
+  received-word inputs per geometry, verified for planted message recovery
+  during warmup, and timed with `GF(2^16)` field-isomorphism setup outside the
+  measured region (30 samples per round on sub-200 ms calls, 5 samples per
+  round on longer calls).
+- Unstable calibration benchmarks behind `internals` (`benches/interpolation.rs`)
+  remain excluded and never published here.
