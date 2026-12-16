@@ -1,79 +1,100 @@
 [package]
 name = "gs-engine"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.93"
-description = "Reusable Guruswami-Sudan list-decoding engine"
+description = "Generic-field genus-zero Guruswami-Sudan and Kotter-Vardy algebraic list-decoding engine"
 license = "MIT"
 repository = "https://github.com/nanithefkuc/gs-engine"
+readme = "README.md"
+keywords = ["error-correction", "reed-solomon", "guruswami-sudan", "koetter-vardy", "no-std"]
+categories = ["algorithms", "mathematics", "no-std"]
+include = [
+    "src/**",
+    "benches/**",
+    "tests/**",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/BENCHMARKS.md",
+    "/LICENSE",
+]
 
 [features]
 default = ["std", "simd"]
-std = ["fgf/std", "butterfly-fft/std", "polymat/std"]
-simd = ["std", "fgf/simd", "butterfly-fft/simd", "polymat/simd"]
-# Unstable implementation APIs for benchmarking and downstream
-# experimentation. Exempt from compatibility guarantees.
-internals = []
-# Optional data parallelism over independent decode jobs, root families, and
-# large scoring blocks. Default-off; requires `std`. The `no_std` core and
-# single-thread behavior are unchanged when disabled.
+std = [
+    "fgf/std",
+    "butterfly-fft/std",
+    "poly-ring/std",
+    "polymat/std",
+    "softmetric/std",
+]
+simd = [
+    "std",
+    "fgf/simd",
+    "butterfly-fft/simd",
+    "poly-ring/simd",
+    "polymat/simd",
+    "softmetric/simd",
+]
+simd512 = [
+    "simd",
+    "fgf/simd512",
+    "butterfly-fft/simd512",
+    "poly-ring/simd512",
+    "polymat/simd512",
+    "softmetric/simd512",
+]
 parallel = ["std", "dep:rayon"]
+# Unstable implementation APIs for differential tests and benchmarking.
+# This feature changes reachability only and carries no compatibility promise.
+internals = []
+
+[dependencies]
+fgf = { version = "=4.5.0", default-features = false, features = ["alloc"] }
+butterfly-fft = { version = "=2.0.7", default-features = false }
+poly-ring = { version = "=2.3.0", default-features = false, features = ["fft"] }
+polymat = { version = "=1.1.0", default-features = false }
+softmetric = { version = "=0.1.0", default-features = false }
+rayon = { version = "=1.12.0", optional = true }
+
+[dev-dependencies]
+wchannel = { git = "https://github.com/nanithefkuc/wchannel", tag = "v0.2.0" }
+gfm = { version = "=2.2.3", default-features = false }
+
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
+criterion = { version = "=0.8.2", default-features = false, features = ["cargo_bench_support"] }
 
 [[bench]]
-name = "root_extraction"
+name = "gs"
 harness = false
 
 [[bench]]
-name = "decoder"
-harness = false
-
-[[bench]]
-name = "products"
-harness = false
-
-[[bench]]
-name = "scoring"
-required-features = ["internals"]
+name = "kv"
 harness = false
 
 [[bench]]
 name = "interpolation"
 harness = false
-
-[[bench]]
-name = "reencode"
-harness = false
-
-[[bench]]
-name = "parallel"
-required-features = ["parallel"]
-harness = false
-
-[[test]]
-name = "internals"
 required-features = ["internals"]
 
-[[test]]
-name = "allocation_failures"
-required-features = ["internals"]
+[[bench]]
+name = "batch"
 harness = false
 
-[dependencies]
-# The same landed field/transform/ring sources the closure resolves, so one
-# copy of each compiles. `poly-ring` takes `fft` unconditionally: the public
-# decoder and root-lifting path requires the transform composition.
-butterfly-fft = { version = "=1.0.2", default-features = false }
-fgf = { version = "=1.2.1", default-features = false }
-poly-ring = { git = "https://github.com/nanithefkuc/poly-ring", rev = "ed99ccea0d15da2248c033e179c8579ecef4af3e", default-features = false, features = ["fft"] }
-polymat = { git = "https://github.com/nanithefkuc/polymat", rev = "b9e7ab5a7882fcc30596a52169a824946454011c", default-features = false }
-rayon = { version = "1", optional = true }
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
 
-
-[dev-dependencies]
-# Default features pull in plotters + rayon, which this harness does not use.
-criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+[profile.bench]
+lto = "thin"
+codegen-units = 1
 
 [profile.test]
 opt-level = 1
 lto = "off"
 debug = "line-tables-only"
+
+[profile.profiling]
+inherits = "release"
+debug = "full"
+strip = "none"

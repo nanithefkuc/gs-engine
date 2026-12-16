@@ -4,6 +4,60 @@ All notable changes to gs-engine are documented here.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 releases follow [Semantic Versioning](https://semver.org/).
+
+## Unreleased
+
+## [0.2.0] - 2026-12-16
+
+### Added
+
+- Soft-decision Kötter–Vardy algebraic list decoding in `kv` (`Decoder`,
+  `Config`, `Assignment::{Greedy, Proportional, ProportionalFill}`,
+  `Budget::{Cost, Sum}`, `UniformRowPolicy`, sparse CSR `SparseView`, dense
+  `softmetric::qary::QaryView` decoding, explicit-matrix decoding via
+  `decode_matrix_into` / `decode_sparse_matrix_into`, `ExactScore` ranking,
+  and factored KV re-encoding)
+  ([#13](https://github.com/nanithefkuc/gs-engine/issues/13)).
+- General nonuniform multiplicity bivariate interpolation in `interpolation`
+  (`Interpolator`, `MultiplicityMatrix`, `MatrixView`, `Multiplicity`) with
+  automatic routing across shifted Kötter, triangular module reduction via
+  `polymat`, and re-encoding
+  ([#13](https://github.com/nanithefkuc/gs-engine/issues/13)).
+- Generic-field genus-zero decoding across every `fgf::FieldBuffer` finite
+  field: `new`, `new_binary`, and multiplicative coset `new_ntt` constructors on
+  `gs::Decoder`, `kv::Decoder`, and `interpolation::Interpolator`, with
+  characteristic-exact binomial Hasse arithmetic and `roth_ruckenstein_roots_into`
+  support for binary and prime fields
+  ([#13](https://github.com/nanithefkuc/gs-engine/issues/13)).
+- Hard-decision `gs::Decoder` with `decode_into`, `decode_erasures_into`,
+  `decode_batch_into`, `#[cfg(feature = "parallel")] decode_batch_par_into`,
+  `Selection`, `CandidateOrder`, `CandidateList`, and `Metrics`
+  ([#13](https://github.com/nanithefkuc/gs-engine/issues/13)).
+- Unified 12-variant `error::Error`, `params::Limits`, `params::GsParams`,
+  `params::InterpolationBounds`, and `params::Resources`
+  ([#13](https://github.com/nanithefkuc/gs-engine/issues/13)).
+- `simd512` feature forwarding 512-bit SIMD support across `fgf`,
+  `butterfly-fft`, `poly-ring`, `polymat`, and `softmetric`
+  ([#13](https://github.com/nanithefkuc/gs-engine/issues/13)).
+- Criterion benchmarks (`gs`, `kv`, `interpolation`, `batch`), `api/`
+  public-surface checking scaffolding, CI/publish workflows, `UNSAFE.md`, and
+  unified `justfile` / `scripts/` validation tooling
+  ([#13](https://github.com/nanithefkuc/gs-engine/issues/13)).
+
+### Changed
+
+- **Breaking:** Redesigned the crate API around closed facade modules (`error`,
+  `params`, `list`, `interpolation`, `gs`, `kv`) and an unstable `internals`
+  facade, replacing the `0.1.0` root/plan surface (`GsPlan`, `GsParameters`,
+  `DecodeScratch`, `DecodeError`)
+  ([#13](https://github.com/nanithefkuc/gs-engine/issues/13)).
+- Pin `fgf = "=4.5.0"`, `butterfly-fft = "=2.0.7"`, `poly-ring = "=2.3.0"`,
+  `polymat = "=1.1.0"`, `softmetric = "=0.1.0"`, optional `rayon = "=1.12.0"`,
+  and dev-dependency `wchannel` tag `v0.2.0`
+  ([#13](https://github.com/nanithefkuc/gs-engine/issues/13)).
+
+## [0.1.0]
+
 ### Added
 - Scored decoding: `GsPlan::decode_scored_into(received, scratch, output,
   distances)` returns each accepted candidate together with its exact Hamming

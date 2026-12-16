@@ -1,454 +1,524 @@
-//! Prepared, received-word-independent interpolation data owned by `GsPlan`.
-//!
-//! The Guruswami–Sudan module basis over an arbitrary support depends on the
-//! domain vanishing polynomial `G(X)`, its powers, the module column shifts,
-//! and the Newton basis and denominators that turn a received word into its
-//! interpolant. All of these are fixed once the parameters and domain are
-//! chosen, so they are precomputed once and reused across every decode.
-//!
-//! For additive-subspace and affine-coset domains, the vanishing polynomial
-//! is obtained from the `butterfly-fft` subspace polynomial and the received
-//! word is interpolated by an inverse transform plus novel-to-monomial
-//! conversion, both `O(n log n)`. The Newton basis is still stored for the
-//! arbitrary-domain path and for differential testing.
+//! Public [`Interpolator`], [`Workspace`], and [`Report`] surface.
 
 use alloc::vec::Vec;
 
-use fgf::field::Elem;
-use fgf::kernel::FieldKernels;
+use butterfly_fft::ntt::NttPlan;
+use fgf::binary::BinaryField;
+use fgf::{Elem, FieldBuffer};
+use poly_ring::eval::EvaluationDomain;
+use poly_ring::poly::{BivariatePolynomial, Polynomial};
 
-use crate::{ConfigError, GsParameters};
-use poly_ring::Polynomial;
+use crate::cost::{GeneralCostKey, InterpolationRoute, select_general_route};
+use crate::domain::{GeometryScratch, PreparedGeometry};
+use crate::error::Error;
+use crate::geometry::checked_mul;
+use crate::interpolation::MatrixView;
+use crate::interpolation::koetter::{
+    KoetterScratch, interpolate_koetter_into, interpolate_koetter_uniform_into,
+};
+use crate::interpolation::module::{
+    ModuleScratch, interpolate_module_into, interpolate_uniform_module_into,
+};
+use crate::interpolation::verify::{actual_y_degree, verify_hasse_rows};
+use crate::params::{InterpolationBounds, Limits, Resources, validate_limits_and_resources};
 
-use super::InterpolationError;
-
-/// How received-word interpolation and the vanishing polynomial are computed.
+/// Telemetry returned by one call to [`Interpolator::interpolate_into`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum DomainStrategy {
-    /// Arbitrary points: incremental Newton interpolation and product `G`.
-    Newton,
-    /// Additive subspace or affine coset: inverse transform and subspace `G`.
-    Transform,
+pub struct Report {
+    bounds: InterpolationBounds,
+    constraints: usize,
+    weighted_degree: usize,
+    y_degree: usize,
 }
 
-#[derive(Clone, Debug)]
-/// Received-word-independent interpolation invariants for one plan geometry.
-pub struct InterpolationPlan<F: FieldKernels> {
-    /// Domain vanishing polynomial `G(X) = prod_i (X - alpha_i)`.
-    pub(crate) vanishing: Polynomial<F>,
-    /// Powers `G^0, G^1, ..., G^s`.
-    pub(crate) vanishing_powers: Vec<Polynomial<F>>,
-    /// Weak-Popov column shifts `0, D, 2D, ..., ell*D`.
-    pub(crate) column_shifts: Vec<usize>,
-    /// Newton basis `N_i(X) = prod_{j<i} (X - alpha_j)`, one per support point.
-    pub(crate) newton_partials: Vec<Polynomial<F>>,
-    /// Inverse Newton denominators `N_i(alpha_i)^{-1}`.
-    pub(crate) newton_denominators: Vec<F::Elem>,
-    /// Selected received-word interpolation and vanishing-polynomial strategy.
-    pub(crate) strategy: DomainStrategy,
-}
-
-/// Newton basis, denominators, and incremental vanishing polynomial.
-type NewtonBasis<F> = (
-    Polynomial<F>,
-    Vec<Polynomial<F>>,
-    Vec<<F as fgf::field::Field>::Elem>,
-);
-
-impl<F: FieldKernels> InterpolationPlan<F> {
-    /// Precompute the vanishing polynomial, its powers, the column shifts, and
-    /// the Newton interpolation basis for the given parameters and support.
-    ///
-    /// Uses the incremental Newton path for received-word interpolation. For
-    /// additive-subspace and affine-coset domains, prefer
-    /// [`InterpolationPlan::new_with_domain`], which builds `G` from the
-    /// subspace polynomial and selects the `O(n log n)` inverse-transform
-    /// received-word path.
-    pub fn new(parameters: GsParameters, points: &[F::Elem]) -> Result<Self, InterpolationError> {
-        let (vanishing, newton_partials, newton_denominators) =
-            build_newton_basis::<F>(parameters, points)?;
-        Self::finish(
-            parameters,
-            &vanishing,
-            newton_partials,
-            newton_denominators,
-            DomainStrategy::Newton,
-        )
+impl Report {
+    pub(crate) const fn new(
+        bounds: InterpolationBounds,
+        constraints: usize,
+        weighted_degree: usize,
+        y_degree: usize,
+    ) -> Self {
+        Self {
+            bounds,
+            constraints,
+            weighted_degree,
+            y_degree,
+        }
     }
 
-    /// Precompute interpolation invariants, selecting the transform path when
-    /// the domain carries a `butterfly-fft` plan.
+    /// Caller-requested or calibrated interpolation bounds.
+    #[must_use]
+    pub const fn bounds(&self) -> InterpolationBounds {
+        self.bounds
+    }
+
+    /// Number of Hasse constraints satisfied.
+    #[must_use]
+    pub const fn constraints(&self) -> usize {
+        self.constraints
+    }
+
+    /// Actual `(1, y_weight)`-weighted degree of the emitted bivariate polynomial.
+    #[must_use]
+    pub const fn weighted_degree(&self) -> usize {
+        self.weighted_degree
+    }
+
+    /// Actual `Y`-degree of the emitted bivariate polynomial.
+    #[must_use]
+    pub const fn y_degree(&self) -> usize {
+        self.y_degree
+    }
+}
+
+/// Caller-owned reusable workspace for general multiplicity interpolation.
+#[derive(Debug)]
+pub struct Workspace<F: FieldBuffer> {
+    pub(crate) geometry: GeometryScratch<F>,
+    pub(crate) koetter: KoetterScratch<F>,
+    pub(crate) module: ModuleScratch<F>,
+    pub(crate) uniform_values: Vec<Elem<F>>,
+    pub(crate) row_bank: Vec<Polynomial<F>>,
+}
+
+impl<F: FieldBuffer> Workspace<F> {
+    #[allow(clippy::unnecessary_wraps)]
+    pub(crate) fn new() -> Result<Self, Error> {
+        Ok(Self {
+            geometry: GeometryScratch::new(),
+            koetter: KoetterScratch::new(),
+            module: ModuleScratch::new(),
+            uniform_values: Vec::new(),
+            row_bank: Vec::new(),
+        })
+    }
+}
+
+/// Prepared general nonuniform multiplicity interpolator over a fixed coordinate domain.
+#[derive(Clone, Debug)]
+pub struct Interpolator<F: FieldBuffer> {
+    geometry: PreparedGeometry<F>,
+    limits: Limits,
+}
+
+impl<F: FieldBuffer> Interpolator<F> {
+    /// Construct an interpolator over arbitrary or structured `domain` for any field.
     ///
-    /// For additive-subspace and affine-coset domains, the vanishing
-    /// polynomial is built from the plan's subspace polynomial in `O(n)` rather
-    /// than `O(n²)` incremental multiplication, and received-word
-    /// interpolation will use an inverse transform. The Newton basis is still
-    /// computed for differential testing and the arbitrary fallback.
-    pub fn new_with_domain(
-        parameters: GsParameters,
-        domain: &crate::domain::EvaluationDomain<F>,
-    ) -> Result<Self, InterpolationError>
+    /// # Errors
+    ///
+    /// Returns [`Error::ReserveFailed`] if domain precomputation storage fails.
+    pub fn new(domain: EvaluationDomain<F>, limits: Limits) -> Result<Self, Error> {
+        Ok(Self {
+            geometry: PreparedGeometry::from_domain(domain)?,
+            limits,
+        })
+    }
+
+    /// Construct an interpolator with binary additive-FFT acceleration when applicable.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::ReserveFailed`] if transform precomputation storage fails.
+    pub fn new_binary(domain: EvaluationDomain<F>, limits: Limits) -> Result<Self, Error>
     where
-        F: butterfly_fft::kernel::ButterflyKernels,
+        F: BinaryField,
     {
-        let points = domain.points();
-        let (vanishing, newton_partials, newton_denominators) =
-            build_newton_basis::<F>(parameters, points)?;
-        let vanishing = match domain.transform_plan() {
-            Some(plan) => {
-                let subspace = plan.vanishing_polynomial();
-                Polynomial::<F>::from_coefficients(&subspace)?
-            }
-            None => vanishing,
-        };
-        let strategy = if domain.transform_plan().is_some() {
-            DomainStrategy::Transform
-        } else {
-            DomainStrategy::Newton
-        };
-        Self::finish(
-            parameters,
-            &vanishing,
-            newton_partials,
-            newton_denominators,
-            strategy,
-        )
-    }
-
-    fn finish(
-        parameters: GsParameters,
-        vanishing: &Polynomial<F>,
-        newton_partials: Vec<Polynomial<F>>,
-        newton_denominators: Vec<F::Elem>,
-        strategy: DomainStrategy,
-    ) -> Result<Self, InterpolationError> {
-        let multiplicity = parameters.multiplicity();
-        let max_degree = parameters.max_degree();
-        let row_count =
-            parameters
-                .y_degree()
-                .checked_add(1)
-                .ok_or(ConfigError::GeometryOverflow {
-                    context: "interpolation plan row count",
-                })?;
-
-        let mut column_shifts = Vec::new();
-        reserve(
-            &mut column_shifts,
-            row_count,
-            "interpolation plan column shifts",
-        )?;
-        for column in 0..row_count {
-            column_shifts.push(column.checked_mul(max_degree).ok_or(
-                ConfigError::GeometryOverflow {
-                    context: "interpolation plan column shift",
-                },
-            )?);
-        }
-
-        let mut vanishing_powers = Vec::new();
-        reserve(
-            &mut vanishing_powers,
-            multiplicity
-                .checked_add(1)
-                .ok_or(ConfigError::GeometryOverflow {
-                    context: "interpolation plan power count",
-                })?,
-            "interpolation plan vanishing powers",
-        )?;
-        vanishing_powers.push(Polynomial::one()?);
-        for exponent in 1..=multiplicity {
-            let power = vanishing_powers[exponent - 1].multiply(vanishing)?;
-            vanishing_powers.push(power);
-        }
-
         Ok(Self {
-            vanishing: vanishing.clone(),
-            vanishing_powers,
-            column_shifts,
-            newton_partials,
-            newton_denominators,
-            strategy,
+            geometry: PreparedGeometry::from_binary_domain(domain)?,
+            limits,
         })
     }
 
-    /// Heap-backed vector capacity retained by the prepared interpolation data.
-    #[must_use]
-    pub fn prepared_bytes(&self) -> usize {
-        let polynomial_storage = |polynomials: &Vec<Polynomial<F>>| {
-            polynomials.capacity() * core::mem::size_of::<Polynomial<F>>()
-                + polynomials
-                    .iter()
-                    .map(Polynomial::retained_capacity_bytes)
-                    .sum::<usize>()
-        };
-        self.vanishing.retained_capacity_bytes()
-            + polynomial_storage(&self.vanishing_powers)
-            + polynomial_storage(&self.newton_partials)
-            + self.column_shifts.capacity() * core::mem::size_of::<usize>()
-            + self.newton_denominators.capacity() * core::mem::size_of::<F::Elem>()
-    }
-}
-
-/// Received-word-independent data for the re-encoding decode path.
-///
-/// Re-encoding zeroes the first `k = w + 1` received coordinates by adding a
-/// degree-`w` helper polynomial `e(X)` that interpolates them, then decodes the
-/// shifted word over the remaining `n - k` support points with a
-/// factor-reduced interpolation module. Every quantity here depends only on the
-/// support and parameters, so it is prepared once and reused across decodes.
-///
-/// The shifted received word `r'` vanishes on the re-encoded points, so its
-/// interpolant is divisible by `Psi(X) = prod_{j < k} (X + alpha_j)`. Writing
-/// `R' = Psi * R̃` and `G = Psi * G_rem` lets the module be built over the
-/// remaining points from the reduced interpolant `R̃` and the reduced vanishing
-/// polynomial `G_rem`, whose degrees are `n - k` smaller than the direct
-/// module's.
-#[derive(Clone, Debug)]
-pub struct ReencodePlan<F: FieldKernels> {
-    /// Number of re-encoded (zeroed) leading positions, `k = w + 1`.
-    pub(crate) message_len: usize,
-    /// Powers `Psi^0 .. Psi^ell` of the re-encoding vanishing polynomial.
-    pub(crate) psi_powers: Vec<Polynomial<F>>,
-    /// Powers `G_rem^0 .. G_rem^s` over the remaining support points.
-    pub(crate) grem_powers: Vec<Polynomial<F>>,
-    /// `Psi(alpha_i)^{-1}` for each remaining support point `i`.
-    pub(crate) inv_psi_at_remaining: Vec<F::Elem>,
-    /// Newton basis over the re-encoded points, for the helper interpolant.
-    pub(crate) helper_partials: Vec<Polynomial<F>>,
-    /// Inverse Newton denominators over the re-encoded points.
-    pub(crate) helper_denominators: Vec<F::Elem>,
-    /// Newton basis over the remaining points, for the reduced interpolant.
-    pub(crate) reduced_partials: Vec<Polynomial<F>>,
-    /// Inverse Newton denominators over the remaining points.
-    pub(crate) reduced_denominators: Vec<F::Elem>,
-    /// Reduced weak-Popov column shifts `ell, ell-1, ..., 0`.
-    pub(crate) reduced_shifts: Vec<usize>,
-}
-
-impl<F: FieldKernels> ReencodePlan<F> {
-    /// Prepare the re-encoding invariants for the given parameters and support.
+    /// Construct an interpolator over multiplicative coset `x_i = shift * omega^i`.
     ///
-    /// The first `k = w + 1` support points are the deterministic re-encoding
-    /// set; the rest form the reduced support. Returns an error when there is no
-    /// remaining support (`k >= n`); callers gate on the conservative selector
-    /// before constructing this.
-    pub(crate) fn new(
-        parameters: GsParameters,
-        points: &[F::Elem],
-    ) -> Result<Self, InterpolationError> {
-        let n = parameters.code_length();
-        let message_len =
-            parameters
-                .max_degree()
-                .checked_add(1)
-                .ok_or(ConfigError::GeometryOverflow {
-                    context: "re-encoding message length",
-                })?;
-        if message_len >= n {
-            return Err(InterpolationError::InvalidResult {
-                reason: "re-encoding requires a nonempty remaining support",
-            });
-        }
-        let multiplicity = parameters.multiplicity();
-        let y_degree = parameters.y_degree();
-        let (psi, helper_partials, helper_denominators) =
-            build_newton_basis::<F>(parameters, &points[..message_len])?;
-        let (grem, reduced_partials, reduced_denominators) =
-            build_newton_basis::<F>(parameters, &points[message_len..])?;
-
-        // Characteristic-two Sierpiński parity plus the prefactor split mean the
-        // reduced rows and reconstruction only reference `Psi` up to exponent
-        // `max(s, ell - s)`; higher powers are never built.
-        let psi_max = multiplicity.max(y_degree.saturating_sub(multiplicity));
-        let psi_powers = powers_of(&psi, psi_max, "re-encoding Psi powers")?;
-        let grem_powers = powers_of(&grem, multiplicity, "re-encoding G_rem powers")?;
-
-        let mut inv_psi_at_remaining = Vec::new();
-        reserve(
-            &mut inv_psi_at_remaining,
-            n - message_len,
-            "re-encoding inverse Psi values",
-        )?;
-        for &point in &points[message_len..] {
-            let value = psi.evaluate(point);
-            if value.is_zero() {
-                return Err(InterpolationError::InvalidResult {
-                    reason: "re-encoding vanishing polynomial has a repeated support point",
-                });
-            }
-            inv_psi_at_remaining.push(value.inv());
-        }
-
-        let mut reduced_shifts = Vec::new();
-        reserve(
-            &mut reduced_shifts,
-            y_degree
-                .checked_add(1)
-                .ok_or(ConfigError::GeometryOverflow {
-                    context: "re-encoding reduced shift count",
-                })?,
-            "re-encoding reduced shifts",
-        )?;
-        for column in 0..=y_degree {
-            reduced_shifts.push(y_degree - column);
-        }
-
+    /// # Errors
+    ///
+    /// Returns [`Error::ReserveFailed`] or [`Error::GeometryOverflow`].
+    ///
+    /// # Panics
+    ///
+    /// Panics if `shift.is_zero()`.
+    #[track_caller]
+    pub fn new_ntt(plan: NttPlan<F>, shift: Elem<F>, limits: Limits) -> Result<Self, Error> {
         Ok(Self {
-            message_len,
-            psi_powers,
-            grem_powers,
-            inv_psi_at_remaining,
-            helper_partials,
-            helper_denominators,
-            reduced_partials,
-            reduced_denominators,
-            reduced_shifts,
+            geometry: PreparedGeometry::from_ntt(plan, shift)?,
+            limits,
         })
     }
 
-    /// Heap-backed vector capacity retained by the prepared re-encoding data.
+    /// Coordinate points of the underlying evaluation domain.
     #[must_use]
-    pub(crate) fn prepared_bytes(&self) -> usize {
-        let polynomial_storage = |polynomials: &Vec<Polynomial<F>>| {
-            polynomials.capacity() * core::mem::size_of::<Polynomial<F>>()
-                + polynomials
-                    .iter()
-                    .map(Polynomial::retained_capacity_bytes)
-                    .sum::<usize>()
+    pub fn points(&self) -> &[Elem<F>] {
+        self.geometry.points()
+    }
+
+    /// Allocate reusable scratch workspace sized for this interpolator.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::ReserveFailed`] on allocation failure.
+    pub fn workspace(&self) -> Result<Workspace<F>, Error> {
+        Workspace::new()
+    }
+
+    /// Compute checked resource estimates for `matrix` under `bounds`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::ResourceLimit`], [`Error::GeometryOverflow`], or
+    /// [`Error::InsufficientInterpolationSpace`].
+    ///
+    /// # Panics
+    ///
+    /// Panics if `matrix.rows() != self.points().len()`.
+    #[track_caller]
+    pub fn resources(
+        &self,
+        matrix: MatrixView<'_, F>,
+        bounds: InterpolationBounds,
+    ) -> Result<Resources, Error> {
+        assert_eq!(
+            matrix.rows(),
+            self.geometry.len(),
+            "Interpolator::resources: matrix rows {} do not match domain length {}",
+            matrix.rows(),
+            self.geometry.len()
+        );
+        self.validate_request(matrix, bounds)
+    }
+
+    /// Interpolate a minimal weighted-degree nonzero `Q(X, Y)` satisfying `matrix` under `bounds`.
+    ///
+    /// Leaves `output` unchanged on error.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::InsufficientInterpolationSpace`], [`Error::ResourceLimit`],
+    /// [`Error::ReserveFailed`], or [`Error::GeometryOverflow`].
+    ///
+    /// # Panics
+    ///
+    /// Panics if `matrix.rows() != self.points().len()`.
+    #[track_caller]
+    pub fn interpolate_into(
+        &self,
+        matrix: MatrixView<'_, F>,
+        bounds: InterpolationBounds,
+        workspace: &mut Workspace<F>,
+        output: &mut BivariatePolynomial<F>,
+    ) -> Result<Report, Error> {
+        let route = select_general_route(GeneralCostKey {
+            code_length: self.geometry.len(),
+            y_degree: bounds.y_degree(),
+            constraints: matrix.cost(),
+            has_structured_domain: self.geometry.has_binary_cap() || self.geometry.is_ntt(),
+            uniform_multiplicity: matrix.is_uniform(),
+        });
+        self.interpolate_with_route_into(matrix, bounds, workspace, output, route)
+    }
+
+    #[track_caller]
+    pub(crate) fn interpolate_with_route_into(
+        &self,
+        matrix: MatrixView<'_, F>,
+        bounds: InterpolationBounds,
+        workspace: &mut Workspace<F>,
+        output: &mut BivariatePolynomial<F>,
+        route: InterpolationRoute,
+    ) -> Result<Report, Error> {
+        let n = self.geometry.len();
+        assert_eq!(
+            matrix.rows(),
+            n,
+            "Interpolator::interpolate_into: matrix rows {} do not match domain length {n}",
+            matrix.rows()
+        );
+        let _resources = self.validate_request(matrix, bounds)?;
+
+        let effective_route = match route {
+            InterpolationRoute::Koetter | InterpolationRoute::Module => route,
+            InterpolationRoute::UniformReencode | InterpolationRoute::FactoredKvReencode => {
+                panic!(
+                    "Interpolator only produces unshifted original-coordinate polynomials (Koetter or Module route)"
+                );
+            }
         };
-        polynomial_storage(&self.psi_powers)
-            + polynomial_storage(&self.grem_powers)
-            + polynomial_storage(&self.helper_partials)
-            + polynomial_storage(&self.reduced_partials)
-            + self.inv_psi_at_remaining.capacity() * core::mem::size_of::<F::Elem>()
-            + self.helper_denominators.capacity() * core::mem::size_of::<F::Elem>()
-            + self.reduced_denominators.capacity() * core::mem::size_of::<F::Elem>()
-            + self.reduced_shifts.capacity() * core::mem::size_of::<usize>()
-    }
-}
 
-/// Build `base^0 .. base^maximum` with checked reservation.
-fn powers_of<F: FieldKernels>(
-    base: &Polynomial<F>,
-    maximum: usize,
-    context: &'static str,
-) -> Result<Vec<Polynomial<F>>, InterpolationError> {
-    let mut powers = Vec::new();
-    reserve(
-        &mut powers,
-        maximum
-            .checked_add(1)
-            .ok_or(ConfigError::GeometryOverflow {
-                context: "re-encoding power count",
-            })?,
-        context,
-    )?;
-    powers.push(Polynomial::one()?);
-    for exponent in 1..=maximum {
-        let power = powers[exponent - 1].multiply(base)?;
-        powers.push(power);
-    }
-    Ok(powers)
-}
+        let weighted_degree = match effective_route {
+            InterpolationRoute::Koetter => {
+                if let Some(multiplicity) = matrix.is_uniform() {
+                    fill_uniform_values(matrix, n, &mut workspace.uniform_values)?;
+                    interpolate_koetter_uniform_into(
+                        self.geometry.points(),
+                        &workspace.uniform_values,
+                        multiplicity,
+                        bounds,
+                        &mut workspace.koetter,
+                        &mut workspace.row_bank,
+                    )?
+                } else {
+                    interpolate_koetter_into(
+                        self.geometry.points(),
+                        matrix,
+                        bounds,
+                        &mut workspace.koetter,
+                        &mut workspace.row_bank,
+                    )?
+                }
+            }
+            InterpolationRoute::Module => {
+                if let Some(multiplicity) = matrix.is_uniform() {
+                    fill_uniform_values(matrix, n, &mut workspace.uniform_values)?;
+                    interpolate_uniform_module_into(
+                        &self.geometry,
+                        &mut workspace.geometry,
+                        &workspace.uniform_values,
+                        multiplicity,
+                        bounds,
+                        &mut workspace.module,
+                        &mut workspace.row_bank,
+                    )?
+                } else {
+                    interpolate_module_into(
+                        &self.geometry,
+                        &mut workspace.geometry,
+                        matrix,
+                        bounds,
+                        &mut workspace.module,
+                        &mut workspace.row_bank,
+                    )?
+                }
+            }
+            InterpolationRoute::UniformReencode | InterpolationRoute::FactoredKvReencode => {
+                unreachable!("validated original-coordinate route above")
+            }
+        };
 
-/// Build the Newton basis `N_i(X)`, denominators, and the incremental
-/// vanishing polynomial `G(X) = ∏(X + α_i)`.
-fn build_newton_basis<F: FieldKernels>(
-    _parameters: GsParameters,
-    points: &[F::Elem],
-) -> Result<NewtonBasis<F>, InterpolationError> {
-    let mut newton_partials = Vec::new();
-    let mut newton_denominators = Vec::new();
-    reserve(
-        &mut newton_partials,
-        points.len(),
-        "interpolation plan Newton basis",
-    )?;
-    reserve(
-        &mut newton_denominators,
-        points.len(),
-        "interpolation plan Newton denominators",
-    )?;
-    let mut current = Polynomial::<F>::one()?;
-    for &point in points {
-        let denominator = current.evaluate(point);
-        if denominator.is_zero() {
-            return Err(InterpolationError::InvalidResult {
-                reason: "validated interpolation points became singular",
+        debug_assert!(
+            verify_hasse_rows(&workspace.row_bank, self.geometry.points(), matrix)
+                .expect("verified interpolator domain and matrix geometry")
+        );
+
+        commit_bivariate(&workspace.row_bank, output)?;
+        let y_deg = actual_y_degree(&workspace.row_bank).unwrap_or(0);
+        Ok(Report::new(bounds, matrix.cost(), weighted_degree, y_deg))
+    }
+
+    fn validate_request(
+        &self,
+        matrix: MatrixView<'_, F>,
+        bounds: InterpolationBounds,
+    ) -> Result<Resources, Error> {
+        let constraints = matrix.cost();
+        let resources = validate_limits_and_resources(
+            matrix.max_multiplicity(),
+            bounds,
+            constraints,
+            F::BYTES,
+            self.geometry.len(),
+            self.limits,
+        )?;
+        if bounds.monomials() <= constraints {
+            return Err(Error::InsufficientInterpolationSpace {
+                monomials: bounds.monomials(),
+                constraints,
             });
         }
-        newton_denominators.push(denominator.inv());
-        let mut partial = Polynomial::zero();
-        partial.assign_packed(current.as_packed())?;
-        newton_partials.push(partial);
-        current = current.multiply_x_plus(point)?;
+        Ok(resources)
     }
-    Ok((current, newton_partials, newton_denominators))
 }
 
-fn reserve<T>(
-    values: &mut Vec<T>,
-    capacity: usize,
-    context: &'static str,
-) -> Result<(), ConfigError> {
-    values
-        .try_reserve_exact(capacity)
-        .map_err(|_| ConfigError::AllocationFailed {
-            context,
-            elements: capacity,
-            element_size: core::mem::size_of::<T>(),
-        })
+fn fill_uniform_values<F: FieldBuffer>(
+    matrix: MatrixView<'_, F>,
+    n: usize,
+    values: &mut Vec<Elem<F>>,
+) -> Result<(), Error> {
+    values.clear();
+    if values.capacity() < n {
+        let bytes = checked_mul(
+            n,
+            core::mem::size_of::<Elem<F>>(),
+            "uniform interpolator values",
+        )?;
+        values
+            .try_reserve_exact(n - values.capacity())
+            .map_err(|_| Error::ReserveFailed { bytes })?;
+    }
+    for row_idx in 0..n {
+        let entry = matrix
+            .row(row_idx)
+            .and_then(|row| row.first())
+            .expect("uniform matrix has one entry per coordinate");
+        values.push(entry.symbol);
+    }
+    Ok(())
+}
+
+fn commit_bivariate<F: FieldBuffer>(
+    rows: &[Polynomial<F>],
+    output: &mut BivariatePolynomial<F>,
+) -> Result<(), Error> {
+    let can_reuse = output.y_coefficient_count() >= rows.len()
+        && output
+            .y_coefficients()
+            .iter()
+            .zip(rows.iter())
+            .all(|(dst, src)| dst.retained_capacity_bytes() >= src.as_packed().len());
+    if can_reuse {
+        output.assign_y_coefficients_packed(rows.iter().map(Polynomial::as_packed))?;
+    } else {
+        let mut staged = BivariatePolynomial::zero();
+        staged.assign_y_coefficients_packed(rows.iter().map(Polynomial::as_packed))?;
+        *output = staged;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
+    use alloc::vec;
     use alloc::vec::Vec;
-    use fgf::Gf8B;
-    use fgf::field::Field;
 
-    use crate::{ConfigError, GsParameters, ParameterLimits};
+    use butterfly_fft::ntt::NttPlan;
+    use fgf::binary::{AES, Polynomial as BinaryPoly};
+    use fgf::prime::{Goldilocks, Mersenne31};
+    use fgf::{Elem, FieldElem, FiniteField};
+    use poly_ring::eval::EvaluationDomain;
 
-    use super::{ReencodePlan, reserve};
+    use super::*;
+    use crate::interpolation::Multiplicity;
 
-    fn gf8(value: u8) -> <Gf8B as Field>::Elem {
-        Gf8B::decode(&[value])
-    }
-
-    const LIMITS: ParameterLimits = ParameterLimits::new(8, 16, usize::MAX, usize::MAX);
-
-    #[test]
-    fn reencode_plan_rejects_empty_remaining_support() {
-        // A rate-one tuple validates geometrically but leaves no remaining
-        // support for the factor-reduced module.
-        let parameters = GsParameters::new::<Gf8B>(4, 3, 0, 1, 1, 3, LIMITS).unwrap();
-        assert_eq!(parameters.max_degree() + 1, parameters.code_length());
-        let points: Vec<_> = (0..4u8).map(gf8).collect();
-        assert!(matches!(
-            ReencodePlan::<Gf8B>::new(parameters, &points),
-            Err(super::InterpolationError::InvalidResult { .. })
-        ));
-    }
+    type Gf8 = FiniteField<2, 8, BinaryPoly<{ AES }>>;
 
     #[test]
-    fn reencode_plan_rejects_repeated_support_points() {
-        let parameters = GsParameters::search::<Gf8B>(8, 5, 1, LIMITS).unwrap();
-        let mut points: Vec<_> = (0..8u8).map(gf8).collect();
-        points[7] = points[0];
-        assert!(matches!(
-            ReencodePlan::<Gf8B>::new(parameters, &points),
-            Err(super::InterpolationError::InvalidResult { .. })
-        ));
+    fn interpolator_koetter_and_module_routes_satisfy_constraints_across_fields() {
+        let domain = EvaluationDomain::<Gf8>::additive_subspace(8).expect("subspace");
+        let limits = Limits::new(8, 16, 4096, 1_000_000, 4_000_000, 100_000, 32);
+        let interp = Interpolator::new_binary(domain, limits).expect("interp");
+
+        let mut offsets = vec![0usize];
+        let mut entries = Vec::new();
+        for i in 0..8usize {
+            let s0 = Elem::<Gf8>::from_index((i as u128 * 7 + 1) % 256).unwrap();
+            if i < 3 {
+                let s1 = Elem::<Gf8>::from_index((i as u128 * 13 + 5) % 256).unwrap();
+                let mut row = vec![
+                    Multiplicity {
+                        symbol: s0,
+                        multiplicity: 2,
+                    },
+                    Multiplicity {
+                        symbol: s1,
+                        multiplicity: 1,
+                    },
+                ];
+                row.sort_by_key(|m| m.symbol.to_index());
+                entries.extend_from_slice(&row);
+            } else {
+                entries.push(Multiplicity {
+                    symbol: s0,
+                    multiplicity: 1,
+                });
+            }
+            offsets.push(entries.len());
+        }
+        let view = MatrixView::<Gf8>::new(&offsets, &entries).expect("matrix view");
+        let bounds = InterpolationBounds::for_cost(2, view.cost(), 8).expect("bounds");
+        let res = interp.resources(view, bounds).expect("resources");
+        assert_eq!(res.constraints(), view.cost());
+        assert_eq!(res.max_candidates(), bounds.y_degree());
+
+        let mut ws = interp.workspace().expect("ws");
+        let mut q_k = BivariatePolynomial::zero();
+        let mut q_m = BivariatePolynomial::zero();
+        let rep_k = interp
+            .interpolate_with_route_into(
+                view,
+                bounds,
+                &mut ws,
+                &mut q_k,
+                InterpolationRoute::Koetter,
+            )
+            .expect("koetter");
+        let rep_m = interp
+            .interpolate_with_route_into(
+                view,
+                bounds,
+                &mut ws,
+                &mut q_m,
+                InterpolationRoute::Module,
+            )
+            .expect("module");
+        assert!(verify_hasse_rows(q_k.y_coefficients(), interp.points(), view).unwrap());
+        assert!(verify_hasse_rows(q_m.y_coefficients(), interp.points(), view).unwrap());
+        assert_eq!(rep_k.weighted_degree(), rep_m.weighted_degree());
+        assert!(rep_k.weighted_degree() <= bounds.weighted_degree());
+
+        // Insufficient space leaves pre-populated `output` completely unchanged.
+        let prev = q_m.clone();
+        let tiny_bounds = InterpolationBounds::new(2, 0, 1);
+        let err = interp
+            .interpolate_into(view, tiny_bounds, &mut ws, &mut q_m)
+            .expect_err("insufficient space");
+        assert!(matches!(err, Error::InsufficientInterpolationSpace { .. }));
+        assert_eq!(q_m, prev);
+
+        // Reuse warmed `output` via `interpolate_into` cleanly.
+        let rep = interp
+            .interpolate_into(view, bounds, &mut ws, &mut q_k)
+            .expect("warmed interpolate_into");
+        assert_eq!(rep.constraints(), view.cost());
+        assert!(verify_hasse_rows(q_k.y_coefficients(), interp.points(), view).unwrap());
     }
 
     #[test]
-    fn reserve_reports_unreservable_requests() {
-        let mut values: Vec<u8> = Vec::new();
-        assert!(matches!(
-            reserve(&mut values, usize::MAX, "test buffer"),
-            Err(ConfigError::AllocationFailed { .. })
-        ));
-        reserve(&mut values, 4, "test buffer").unwrap();
-        assert_eq!(values.len(), 0);
+    fn interpolator_supports_mersenne31_and_ntt_goldilocks() {
+        let limits = Limits::new(8, 16, 4096, 1_000_000, 4_000_000, 100_000, 32);
+        // Odd prime Mersenne31 + NTT Goldilocks
+        let m_pts: Vec<_> = (0..6u32).map(Elem::<Mersenne31>::from_raw).collect();
+        let m_dom = EvaluationDomain::<Mersenne31>::arbitrary(m_pts).unwrap();
+        let m_interp = Interpolator::new(m_dom, limits).unwrap();
+        let mut m_offsets = vec![0usize];
+        let mut m_entries = Vec::new();
+        for i in 0..6u32 {
+            m_entries.push(Multiplicity {
+                symbol: Elem::<Mersenne31>::from_raw(i * 3 + 1),
+                multiplicity: 2,
+            });
+            m_offsets.push(m_entries.len());
+        }
+        let m_view = MatrixView::new(&m_offsets, &m_entries).unwrap();
+        let m_bounds = InterpolationBounds::for_cost(1, m_view.cost(), 6).unwrap();
+        let mut m_ws = m_interp.workspace().unwrap();
+        let mut m_out = BivariatePolynomial::zero();
+        m_interp
+            .interpolate_with_route_into(
+                m_view,
+                m_bounds,
+                &mut m_ws,
+                &mut m_out,
+                InterpolationRoute::Module,
+            )
+            .expect("uniform module path via interpolator");
+        assert!(verify_hasse_rows(m_out.y_coefficients(), m_interp.points(), m_view).unwrap());
+
+        let g_plan = NttPlan::<Goldilocks>::new(8);
+        let g_interp =
+            Interpolator::new_ntt(g_plan, Elem::<Goldilocks>::from_raw(5), limits).unwrap();
+        let g_entries: Vec<_> = (0..8u64)
+            .map(|i| Multiplicity {
+                symbol: Elem::<Goldilocks>::from_raw(i + 1),
+                multiplicity: 1,
+            })
+            .collect();
+        let g_view =
+            MatrixView::<Goldilocks>::new(&[0, 1, 2, 3, 4, 5, 6, 7, 8], &g_entries).unwrap();
+        let g_bounds = InterpolationBounds::for_cost(2, g_view.cost(), 6).unwrap();
+        let mut g_ws = g_interp.workspace().unwrap();
+        let mut g_out = BivariatePolynomial::zero();
+        g_interp
+            .interpolate_into(g_view, g_bounds, &mut g_ws, &mut g_out)
+            .expect("ntt interpolator");
+        assert!(verify_hasse_rows(g_out.y_coefficients(), g_interp.points(), g_view).unwrap());
     }
 }
