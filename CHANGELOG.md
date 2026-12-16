@@ -51,9 +51,10 @@ releases follow [Semantic Versioning](https://semver.org/).
   facade, replacing the `0.1.0` root/plan surface (`GsPlan`, `GsParameters`,
   `DecodeScratch`, `DecodeError`)
   ([#13](https://github.com/nanithefkuc/gs-engine/issues/13)).
-- Pin `fgf = "=4.5.0"`, `butterfly-fft = "=2.0.7"`, `poly-ring = "=2.3.0"`,
-  `polymat = "=1.1.0"`, `softmetric = "=0.1.0"`, optional `rayon = "=1.12.0"`,
-  and dev-dependency `wchannel` tag `v0.2.0`
+- Declare three-component SemVer caret floors on `fgf = "4.5.0"`,
+  `butterfly-fft = "2.0.7"`, `poly-ring = "2.3.0"`, `polymat = "1.1.0"`,
+  `softmetric = "0.1.0"`, optional `rayon = "1.12.0"`, and dev-dependencies
+  `gfm = "2.2.3"` and `wchannel` tag `v0.2.0`
   ([#13](https://github.com/nanithefkuc/gs-engine/issues/13)).
 
 ## [0.1.0]
