@@ -53,6 +53,7 @@ jobs:
           SHA=$(git rev-parse HEAD)
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
 
+          # Release commits must come from main (never directly from the v0 development branch).
           git fetch --no-tags origin main:refs/remotes/origin/main
           if ! git merge-base --is-ancestor "$SHA" refs/remotes/origin/main; then
             echo "error: tag $TAG ($SHA) is not on main; releases may only come from main" >&2
@@ -119,6 +120,6 @@ jobs:
         uses: rust-lang/crates-io-auth-action@v1
 
       - name: Publish gs-engine to crates.io
-        run: cargo publish
+        run: cargo publish --locked
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
