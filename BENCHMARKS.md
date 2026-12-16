@@ -1,7 +1,7 @@
 # Benchmarks
 
 ## How to Read These Results
-- Host order: `Intel Core i7-12700K (Golden Cove) / Intel Core i5-1135G7 (Willow Cove)` (`-` means not measured).
+- Host order: `Intel Core i7-12700K (Golden Cove) / Intel Core i5-1135G7 (Willow Cove)` (`-` means not measured or unsupported).
 - Direction: lower latency (`ns/op` and `ns/batch`) is better.
 - Geometry & byte accounting: `RS(n, k)` over field `F` encodes `k` message symbols
   into `n` evaluation points of `F`. Hard-decision GS runs `gs::Decoder::decode_into`
@@ -24,49 +24,79 @@
 
 | Field | Code | Radius | `gs::Decoder::decode_into` (ns/op) |
 | --- | --- | ---: | ---: |
-| `GF(2^16)` | `RS(15, 5)` | 6 | 32972 / - |
-| `GF(2^8)` | `RS(63, 31)` | 17 | 81504 / - |
-| `GF(2^8)` | `RS(255, 223)` | 16 | 105400 / - |
-| `Goldilocks` NTT | `RS(64, 32)` | 17 | 1808800 / - |
-| `Goldilocks` NTT | `RS(128, 96)` | 16 | 335030 / - |
-| `Mersenne31` | `RS(32, 16)` | 9 | 325540 / - |
+| `GF(2^16)` | `RS(15, 5)` | 6 | 32717 / 64654 |
+| `GF(2^8)` | `RS(63, 31)` | 17 | 81975 / 171630 |
+| `GF(2^8)` | `RS(255, 223)` | 16 | 104250 / 211230 |
+| `Goldilocks` NTT | `RS(64, 32)` | 17 | 1809500 / 2993900 |
+| `Goldilocks` NTT | `RS(128, 96)` | 16 | 334400 / 643550 |
+| `Mersenne31` | `RS(32, 16)` | 9 | 325080 / 640990 |
 
 ## Kötter–Vardy Soft-Decision Decoding (Native Best Tier)
 
 | Field | Code | Input | Budget | Assign (ns/op) | Decode (ns/op) |
 | --- | --- | --- | ---: | ---: | ---: |
-| `GF(2^4)` | `RS(15, 7)` | Dense `QaryView` | 60 | 7498 / - | 43326 / - |
-| `GF(2^4)` | `RS(15, 7)` | Sparse `SparseView` | 60 | - / - | 38342 / - |
-| `GF(2^8)` | `RS(15, 7)` | Dense `QaryView` | 60 | 94674 / - | 108570 / - |
-| `GF(2^8)` | `RS(15, 7)` | Sparse `SparseView` | 60 | - / - | 13833 / - |
-| `GF(2^8)` | `RS(63, 31)` | Dense `QaryView` | 250 | 402290 / - | 484240 / - |
-| `GF(2^8)` | `RS(63, 31)` | Sparse `SparseView` | 250 | - / - | 64860 / - |
-| `GF(2^8)` | `RS(255, 223)` | Dense `QaryView` | 512 | 1509200 / - | 1715700 / - |
-| `GF(2^8)` | `RS(255, 223)` | Sparse `SparseView` | 512 | - / - | 169150 / - |
-| `Goldilocks` NTT | `RS(64, 32)` | Sparse `SparseView` | 250 | 11739 / - | 540310 / - |
+| `GF(2^4)` | `RS(15, 7)` | Dense `QaryView` | 60 | 7498 / 15914 | 43326 / 92222 |
+| `GF(2^4)` | `RS(15, 7)` | Sparse `SparseView` | 60 | - / - | 38342 / 81678 |
+| `GF(2^8)` | `RS(15, 7)` | Dense `QaryView` | 60 | 94674 / 199050 | 108570 / 225090 |
+| `GF(2^8)` | `RS(15, 7)` | Sparse `SparseView` | 60 | - / - | 13833 / 25587 |
+| `GF(2^8)` | `RS(63, 31)` | Dense `QaryView` | 250 | 402290 / 836710 | 484240 / 1016100 |
+| `GF(2^8)` | `RS(63, 31)` | Sparse `SparseView` | 250 | - / - | 64860 / 147750 |
+| `GF(2^8)` | `RS(255, 223)` | Dense `QaryView` | 512 | 1509200 / 3096200 | 1715700 / 3470000 |
+| `GF(2^8)` | `RS(255, 223)` | Sparse `SparseView` | 512 | - / - | 169150 / 324970 |
+| `Goldilocks` NTT | `RS(64, 32)` | Sparse `SparseView` | 250 | 11739 / 25606 | 540310 / 1014500 |
 
 ## Batch Decoding (Native Best Tier)
 
 | Decoder | Code | Batch Size | Sequential (ns/batch) | Parallel (ns/batch) |
 | --- | --- | ---: | ---: | ---: |
-| `gs::Decoder` (`GF(2^16)`) | `RS(64, 16)` | 16 | 301900 / - | 301220 / - |
-| `gs::Decoder` (`GF(2^16)`) | `RS(64, 16)` | 64 | 1215400 / - | 1206600 / - |
-| `gs::Decoder` (`GF(2^8)`) | `RS(63, 31)` | 16 | 1356800 / - | 1378700 / - |
-| `gs::Decoder` (`GF(2^8)`) | `RS(63, 31)` | 64 | 5365300 / - | 5369400 / - |
-| `kv::Decoder` (`GF(2^8)`) | `RS(63, 31)` | 16 | 7650000 / - | 7660600 / - |
-| `kv::Decoder` (`GF(2^8)`) | `RS(63, 31)` | 64 | 30694000 / - | 30713000 / - |
+| `gs::Decoder` (`GF(2^16)`) | `RS(64, 16)` | 16 | 301900 / 641840 | 301220 / 654860 |
+| `gs::Decoder` (`GF(2^16)`) | `RS(64, 16)` | 64 | 1215400 / 2563900 | 1206600 / 2578500 |
+| `gs::Decoder` (`GF(2^8)`) | `RS(63, 31)` | 16 | 1356800 / 2921000 | 1378700 / 2944500 |
+| `gs::Decoder` (`GF(2^8)`) | `RS(63, 31)` | 64 | 5365300 / 11281000 | 5369400 / 11324000 |
+| `kv::Decoder` (`GF(2^8)`) | `RS(63, 31)` | 16 | 7650000 / 16484000 | 7660600 / 16494000 |
+| `kv::Decoder` (`GF(2^8)`) | `RS(63, 31)` | 64 | 30694000 / 63989000 | 30713000 / 64107000 |
 
 ## Competitor Matrix
 
-No direct non-copyleft Rust competitor found covering generic-field
-Guruswami–Sudan or Kötter–Vardy algebraic list decoding (`reed-solomon-erasure`,
-`reed-solomon-simd`, and similar crates cover erasure or bounded-distance
-decoding only; copyleft algebraic list decoders such as Percy++ and DECODING
-are GPL and excluded from the build).
+Non-copyleft libraries were prioritized first: no direct non-copyleft Rust, C,
+or C++ library was found covering generic-field Guruswami–Sudan or
+Kötter–Vardy algebraic list decoding (`reed-solomon-erasure`,
+`reed-solomon-simd`, `schifra`, and `aff3ct` provide erasure or bounded-distance
+decoding only; `lambdaworks` under `Apache-2.0` ships only a BabyBear
+hint-assisted example that passes received values into root finding). Because no
+direct non-copyleft competitor exists, out-of-tree measurements for
+`DECODING 0.4` (`GPL-2.0-or-later`, C + GMP) and `Percy++` (`b0cbb083`,
+`GPL-2.0-only`, Cohn–Heninger lattice route, C++ + NTL 11.5.1 + GMP) are
+included here in `BENCHMARKS.md` only, interleaved in one session per host with
+`gs-engine` on identical problem vectors. Zero copyleft source code, APIs,
+calling conventions, or binaries exist anywhere in this repository.
+
+| Field | Code | Radius | `gs-engine` (ns/op) | `DECODING 0.4` (ns/op) | `Percy++` (ns/op) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `GF(2^16)` | `RS(15, 5)` | 6 | 32717 / 64654 | 726094 / 1522545 | 764056 / 1283803 |
+| `GF(2^8)` | `RS(63, 31)` | 17 | 81975 / 171630 | 133569920 / 262048532 | 22432203 / 39624820 |
+| `GF(2^8)` | `RS(255, 223)` | 16 | 104250 / 211230 | 2684758 / 5572793 [^dec_sudan] | 2922917836 / 5284571410 |
+| `Goldilocks` NTT | `RS(64, 32)` | 17 | 1809500 / 2993900 | - / - [^dec_prime] | 63721073 / 106916208 |
+| `Goldilocks` NTT | `RS(128, 96)` | 16 | 334400 / 643550 | - / - [^dec_prime] | 100027835 / 176879224 |
+| `Mersenne31` | `RS(32, 16)` | 9 | 325080 / 640990 | - / - [^dec_prime] | 22609120 / 38877526 |
+
+[^dec_sudan]: DECODING 0.4 multiplicity-1 Sudan path; general-multiplicity Guruswami–Sudan exceeds available memory on this code.
+[^dec_prime]: Unmodified DECODING 0.4 fails on 31-bit and 64-bit prime fields.
 
 ## Unstable Cells
 
-*(None; all 33 measured `Intel Core i7-12700K` cells exhibited `<= 2.92%` 3-round spread. `Intel Core i5-1135G7` benchmark measurements are deferred (`-`).)*
+Cells with `> 5.0%` 3-round `(max - min) / median` spread across all measured
+sessions:
+
+| Host | Benchmark | Cell | 3-Round Spread |
+| --- | --- | --- | ---: |
+| Intel Core i5-1135G7 | `gs-engine` `kv` | `GF(2^8) RS(15, 7)` dense `assign_into` | 6.64% |
+| Intel Core i5-1135G7 | `gs-engine` `kv` | `GF(2^8) RS(15, 7)` dense `decode_into` | 6.03% |
+| Intel Core i5-1135G7 | `Percy++` | `Mersenne31 RS(32, 16)` (`tau=9`) | 5.91% |
+
+All remaining cells exhibited `<= 3.69%` spread on `Intel Core i7-12700K` and
+`<= 4.93%` spread on `Intel Core i5-1135G7` (`<= 2.75%` across all other
+`gs-engine` cells on `Intel Core i5-1135G7`).
 
 ## Caveats & Measurement Details
 
@@ -76,15 +106,19 @@ are GPL and excluded from the build).
 - Measurements run exclusively under `etale-bench` (`setarch -R`) pinned to a
   single core via `taskset -c "$ETALE_CORE"` (which restricts `batch`
   parallel `decode_batch_par_into` rows to single-core scheduling alongside
-  sequential rows), with interleaved baseline/candidate comparison within one
-  session.
-- Native per-field dispatch selects `v3_gfni_crypto` for `GF(2^8)` and
-  `GF(2^16)`, `v3` for `Mersenne31` and `Goldilocks`, and `scalar` for
-  `GF(2^4)` on `Intel Core i7-12700K`.
+  sequential rows), with interleaved 3-round execution within one session per
+  host.
+- Native per-field dispatch selects `v3_gfni_crypto` (`Intel Core i7-12700K`) or
+  `v4x` (`Intel Core i5-1135G7`) for `GF(2^8)` and `GF(2^16)`, `v3` (`Intel Core
+  i7-12700K`) or `v4x` (`Intel Core i5-1135G7`) for `Mersenne31` and
+  `Goldilocks`, and `scalar` for `GF(2^4)` on both hosts.
 - Deterministic common-random-number waterfall simulation parity is verified in
   `tests/waterfall.rs` using `wchannel 0.2.0` (`dev-dependency`).
-- `Intel Core i5-1135G7` (`v4x`) benchmark measurements are deferred (`-`) in
-  this revision due to concurrent shared-lock occupancy on that compute host;
-  release validation suites run on it separately.
+- Out-of-tree competitor binaries (`DECODING 0.4` and `Percy++`) were built
+  natively outside the workspace, fed identical evaluation-point and
+  received-word inputs per geometry, verified for planted message recovery
+  during warmup, and timed with `GF(2^16)` field-isomorphism setup outside the
+  measured region (30 samples per round on sub-200 ms calls, 5 samples per
+  round on longer calls).
 - Unstable calibration benchmarks behind `internals` (`benches/interpolation.rs`)
-  are excluded and never published here.
+  remain excluded and never published here.
