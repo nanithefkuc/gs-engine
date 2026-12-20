@@ -9,13 +9,17 @@ root `AGENTS.md`, `RULES.md`, and `CONTRIBUTING.md`).
 
 ## Scope & Tooling Quick Start
 
-`gs-engine` implements generic-field genus-zero algebraic list decoding over
-any `fgf::FieldBuffer` finite field: Guruswami–Sudan (`gs`) hard-decision
-decoding, Kötter–Vardy (`kv`) soft-decision decoding, and general nonuniform
-bivariate interpolation (`interpolation`). Field arithmetic comes from `fgf`,
-structured transforms from `butterfly-fft`, polynomial/root lifting from
-`poly-ring`, module reduction from `polymat`, and likelihoods from `softmetric`.
-Never re-host lower-crate algebra or write `unsafe` SIMD (`#![forbid(unsafe_code)]`).
+`gs-engine` implements generic-field algebraic list decoding over any
+`fgf::FieldBuffer` finite field: genus-zero Guruswami–Sudan (`gs`)
+hard-decision decoding, Kötter–Vardy (`kv`) soft-decision decoding, general
+nonuniform bivariate interpolation (`interpolation`), and optional
+algebraic-geometry curve decoding (`curve`) over arbitrary multipoint
+evaluation codes `C_L(D, G)`. Field arithmetic comes from `fgf`, structured
+transforms from `butterfly-fft`, polynomial/root lifting from `poly-ring`,
+module reduction from `polymat`, likelihoods from `softmetric`, and
+function-field / dense linear algebra (behind `curve`) from `funcfield` and
+`gfm`. Never re-host lower-crate algebra or write `unsafe` SIMD
+(`#![forbid(unsafe_code)]`).
 
 Run all build, test, and benchmark commands on a remote compute node (`U1`):
 
@@ -27,7 +31,7 @@ Run all build, test, and benchmark commands on a remote compute node (`U1`):
   `coverage-html`, `api`, `msrv`, `cross`, `package`, `publish-dry`, `release`).
 - `just api-update` — regenerate committed `api/` inventory (authorized API changes only).
 - `just bench <mode> [ARGS]` — Criterion targets `gs`, `kv`, `interpolation`,
-  `batch` (pin to `ETALE_CORE` under `etale-bench` per `B2`).
+  `batch`, `curve` (pin to `ETALE_CORE` under `etale-bench` per `B2`).
 
 ## Closed Public Module Surface (`A1`, `A2`)
 
@@ -36,12 +40,13 @@ Every stable item has one canonical path; root re-exports and globs outside
 
 | Module | Public surface |
 | --- | --- |
-| `error` | `Error` (`#[non_exhaustive]`, 12 variants) |
+| `error` | `Error` (`#[non_exhaustive]`, 14 variants) |
 | `params` | `Limits`, `GsParams`, `InterpolationBounds`, `Resources` |
 | `list` | `CandidateList`, `Candidate`, `Metrics`, `ExactScore` |
 | `interpolation` | `Interpolator`, `Workspace`, `Report`, `MultiplicityMatrix`, `MatrixView`, `Multiplicity` |
 | `gs` | `Decoder`, `Workspace`, `Report`, `Selection`, `CandidateOrder` |
 | `kv` | `Decoder`, `Config`, `Workspace`, `Report`, `AssignmentReport`, `Assignment`, `Budget`, `UniformRowPolicy`, `SparseView`, `SparseSymbol`, `Omitted` |
+| `curve` | Feature-gated (`curve`): `Geometry`, `Bounds`, `HardParams`, `Interpolator`, `Interpolant`, `GsDecoder`, `KvDecoder`, `Workspace`, `CandidateList`, `Candidate`, `InterpolationReport`, `DecodeReport` |
 | `internals` | Feature-gated (`internals`) unstable facade (`K5`): `InterpolationRoute`, cost keys/selectors, Hasse verifiers, route-forcing helpers |
 
 Private implementation modules: `batch`, `cost`, `domain`, `evaluate`,
@@ -67,6 +72,8 @@ Every fallible API returns `error::Error`:
 | `ImpossibleRow { coordinate }` | Every symbol at `coordinate` has `-inf` log-likelihood |
 | `UnsatisfiedAssignmentBudget { requested, assigned }` | Requested KV budget could not be realized |
 | `NoInformation` | All rows uninformative (`sum == 0` / uniform erased) in KV |
+| `InvalidCurveGeometry { reason }` | Invalid AG curve support, divisor intersection, `k == 0`, or non-injective evaluation |
+| `CurveComputationFailed { reason }` | Non-geometry upstream algebraic function-field failure |
 
 Contract violations (`E3` — mismatched slice/domain lengths, `n == 0`, `k == 0`,
 `k > n`, zero NTT shift, non-monotone/unsorted/zero-mult CSR `MatrixView`,
@@ -77,16 +84,17 @@ caller output.
 ## Feature Matrix
 
 `Cargo.toml` dependencies use SemVer caret floors (`fgf`, `butterfly-fft`,
-`poly-ring`, `polymat`, `softmetric`; optional `rayon`; dev-only `wchannel`
-tag, `gfm`, `criterion`) per `U4`.
+`poly-ring`, `polymat`, `softmetric`; optional `rayon`, `gfm`, git-tagged
+`funcfield`; dev-only `wchannel` tag, `gfm`, `criterion`) per `U4`.
 
 | Feature | Effect |
 | --- | --- |
 | `default` | Enables `std` and `simd` |
-| `std` | Forwards `*/std` to dependencies; without defaults, `#![no_std]` + `alloc` |
+| `std` | Forwards `*/std` to dependencies (weakly for `funcfield?`/`gfm?`); without defaults, `#![no_std]` + `alloc` |
 | `simd` | Implies `std`; forwards `*/simd` to dependencies |
 | `simd512` | Implies `simd`; forwards `*/simd512` to dependencies |
-| `parallel` | Implies `std`; enables `rayon` and `decode_batch_par_into` on `gs::Decoder` / `kv::Decoder` |
+| `parallel` | Implies `std`; enables `rayon` and `decode_batch_par_into` on genus-0 and curve decoders |
+| `curve` | Enables `funcfield` and `gfm`, exposing `pub mod curve` for multipoint AG list decoding |
 | `internals` | Exposes `pub mod internals` (`K5`); activates no dependencies; no stability promise |
 
 ## Domain Invariants & Quality Gates

@@ -11,7 +11,7 @@
   `decode_batch_par_into`). Decoder preparation, workspace allocation, and one
   recovery warmup run outside the timed region.
 - Reproduction: 3-round medians via `just bench save <target>` / `just bench compare <target>`
-  under `etale-bench` pinned to `ETALE_CORE` (`gs`, `kv`, `batch`; `--warm-up-time 1 --measurement-time 2 --sample-size 30`).
+  under `etale-bench` pinned to `ETALE_CORE` (`gs`, `kv`, `batch`, `curve`; `--warm-up-time 1 --measurement-time 2 --sample-size 30`).
 
 ## Hosts & Provenance
 
@@ -55,6 +55,20 @@
 | `gs::Decoder` (`GF(2^8)`) | `RS(63, 31)` | 64 | 5365300 / 11281000 | 5369400 / 11324000 |
 | `kv::Decoder` (`GF(2^8)`) | `RS(63, 31)` | 16 | 7650000 / 16484000 | 7660600 / 16494000 |
 | `kv::Decoder` (`GF(2^8)`) | `RS(63, 31)` | 64 | 30694000 / 63989000 | 30713000 / 64107000 |
+
+## Algebraic-Geometry Curve List Decoding (`curve` Feature, Native Best Tier)
+
+Warmed `curve::Workspace` and `curve::CandidateList` (zero steady-state heap
+allocations across all measured geometries below; 3-round medians, `<= 0.8%`
+3-round spread across every cell on both hosts):
+
+| Curve & Field | Operation | Code & Parameters | Latency (ns/op) |
+| --- | --- | --- | ---: |
+| Hermitian `GF(4)` ($g=1$) | `curve::GsDecoder` (`new_binary`) | $n=8, \deg G=3, \tau=2$ | 33088 / 68020 |
+| Hermitian `GF(9)` ($g=3$) | `curve::GsDecoder` (`new`) | $n=27, \deg G=8, \tau=11$ | 163650000 / 387380000 |
+| Klein quartic `GF(8)` ($g=3$) | `curve::GsDecoder` (`new_binary`) | $\deg G=6, \tau=8$ | 298030 / 601820 |
+| Hermitian `GF(9)` ($g=3$) | `curve::KvDecoder` (`new`) | $n=27, \deg G=8$, `Budget::Cost(45)` | 316920 / 704460 |
+| Hermitian `GF(9)` ($g=3$) | `curve::Interpolator` (`new`) | $n=27, \deg G=8, m=1$ | 50556 / 120300 |
 
 ## Competitor Matrix
 

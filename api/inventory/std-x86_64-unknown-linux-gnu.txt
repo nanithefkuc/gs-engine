@@ -1,6 +1,8 @@
 pub mod gs_engine
 pub mod gs_engine::error
 #[non_exhaustive] pub enum gs_engine::error::Error
+pub gs_engine::error::Error::CurveComputationFailed
+pub gs_engine::error::Error::CurveComputationFailed::reason: &'static str
 pub gs_engine::error::Error::DuplicateSymbol
 pub gs_engine::error::Error::DuplicateSymbol::coordinate: usize
 pub gs_engine::error::Error::GeometryOverflow
@@ -16,6 +18,8 @@ pub gs_engine::error::Error::InsufficientInterpolationSpace::monomials: usize
 pub gs_engine::error::Error::InsufficientSupport
 pub gs_engine::error::Error::InsufficientSupport::active: usize
 pub gs_engine::error::Error::InsufficientSupport::dimension: usize
+pub gs_engine::error::Error::InvalidCurveGeometry
+pub gs_engine::error::Error::InvalidCurveGeometry::reason: &'static str
 pub gs_engine::error::Error::InvalidReliability
 pub gs_engine::error::Error::InvalidReliability::coordinate: usize
 pub gs_engine::error::Error::NoFeasibleParameters

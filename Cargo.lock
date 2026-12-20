@@ -232,6 +232,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 
 [[package]]
+name = "funcfield"
+version = "0.1.0"
+source = "git+https://github.com/nanithefkuc/funcfield?tag=v0.1.0#33b52dbff8e18ce2cb1c715699ef34427cef69a6"
+dependencies = [
+ "fgf",
+ "gfm",
+ "order-domain",
+ "poly-ring",
+ "polymat",
+]
+
+[[package]]
 name = "getrandom"
 version = "0.3.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -245,9 +257,9 @@ dependencies = [
 
 [[package]]
 name = "gfm"
-version = "2.2.3"
+version = "2.2.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e8e886cb1341665a31e3e767f8611da9f4c166e3e57e41ca954c93c3f13bb163"
+checksum = "b55e49b00a8263c53c5274998df80d28a2d2f348c3b122d18d766def6ca4b638"
 dependencies = [
  "fgf",
 ]
@@ -259,6 +271,7 @@ dependencies = [
  "butterfly-fft",
  "criterion",
  "fgf",
+ "funcfield",
  "gfm",
  "poly-ring",
  "polymat",
@@ -321,6 +334,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d6790f58c7ff633d8771f42965289203411a5e5c68388703c06e14f24770b41e"
 
 [[package]]
+name = "order-domain"
+version = "0.1.0"
+source = "git+https://github.com/nanithefkuc/order-domain?tag=v0.1.0#5fa32d648520d7cfc75b195ebae9c1ce2c60f4dd"
+dependencies = [
+ "fgf",
+ "gfm",
+ "poly-ring",
+]
+
+[[package]]
 name = "page_size"
 version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -332,9 +355,9 @@ dependencies = [
 
 [[package]]
 name = "poly-ring"
-version = "2.3.0"
+version = "2.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f43fbb4bfbe6d23012e94724ae7bebd33f305a5c2f4e8d3eab9264becb0d1430"
+checksum = "e5630729a1f5cd7f678595a6d56cf8d1cc9f794c9e4c2309e53bf5c09c4e0f47"
 dependencies = [
  "butterfly-fft",
  "fgf",
@@ -343,9 +366,9 @@ dependencies = [
 
 [[package]]
 name = "polymat"
-version = "1.1.0"
+version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3536f5e035a8d580b8e13516d83a8c83fe2932000171245a14d5355e15793fb6"
+checksum = "23aecfa877343e3ed72d772da199919f37641204643ebee27d9cf1c93c1b8100"
 dependencies = [
  "fgf",
  "poly-ring",

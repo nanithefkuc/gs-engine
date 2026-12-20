@@ -89,7 +89,9 @@ validate CHECK="all" *ARGS:
             cargo fmt --all --check
             cargo clippy --all-targets --no-default-features -- -D warnings
             cargo clippy --all-targets --no-default-features --features std -- -D warnings
+            cargo clippy --all-targets --no-default-features --features curve -- -D warnings
             cargo clippy --all-targets -- -D warnings
+            cargo clippy --all-targets --features curve -- -D warnings
             cargo clippy --all-targets --features parallel -- -D warnings
             cargo clippy --all-targets --features simd512 -- -D warnings
             cargo clippy --all-targets --all-features -- -D warnings
@@ -108,7 +110,9 @@ validate CHECK="all" *ARGS:
                 for flags in \
                     "--no-default-features" \
                     "--no-default-features --features std" \
+                    "--no-default-features --features curve" \
                     "" \
+                    "--features curve" \
                     "--features parallel" \
                     "--features simd512" \
                     "--all-features"
@@ -119,13 +123,16 @@ validate CHECK="all" *ARGS:
             else
                 cargo test --lib --tests --no-default-features
                 cargo test --lib --tests --no-default-features --features std
+                cargo test --lib --tests --no-default-features --features curve
                 cargo test --lib --tests
+                cargo test --lib --tests --features curve
                 cargo test --lib --tests --features parallel
                 cargo test --lib --tests --features simd512
                 cargo test --lib --tests --all-features
             fi
             cargo test --doc --no-default-features
             cargo test --doc
+            cargo test --doc --features curve
             cargo test --doc --all-features
             ;;
         miri)
@@ -146,6 +153,8 @@ validate CHECK="all" *ARGS:
         cross)
             cargo build --lib --target aarch64-unknown-linux-gnu --no-default-features
             cargo build --lib --target wasm32-unknown-unknown --no-default-features
+            cargo build --lib --target aarch64-unknown-linux-gnu --no-default-features --features curve
+            cargo build --lib --target wasm32-unknown-unknown --no-default-features --features curve
             ;;
         package)
             scripts/checks.sh package
@@ -160,7 +169,9 @@ validate CHECK="all" *ARGS:
             just validate msrv
             just validate cross
             just validate doc-stable
-            just validate package
+            # Registry `package` check is suspended while optional `funcfield` is
+            # a git-tagged dependency (re-enable once `order-domain` and `funcfield`
+            # publish to crates.io).
             just validate api
             ;;
         *)

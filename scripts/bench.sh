@@ -14,7 +14,7 @@ Modes:
   save [name] [args...]       Save a Criterion baseline (`before`) for a bench target
   compare [name] [args...]    Compare against the saved Criterion baseline (`before`)
 
-Bench targets: `gs`, `kv`, `interpolation`, `batch`. Benchmarks must run
+Bench targets: `gs`, `kv`, `interpolation`, `batch`, `curve`. Benchmarks must run
 under etale-bench on a compute node, pinned to ETALE_CORE, and never across
 sessions. See BENCHMARKS.md.
 EOF

@@ -1,6 +1,300 @@
 pub mod gs_engine
+pub mod gs_engine::curve
+pub struct gs_engine::curve::Bounds
+impl gs_engine::curve::Bounds
+pub const fn gs_engine::curve::Bounds::degree_bound(&self) -> usize
+pub fn gs_engine::curve::Bounds::for_cost(usize, usize, usize, usize) -> core::result::Result<Self, gs_engine::error::Error>
+pub fn gs_engine::curve::Bounds::guaranteed_dimension(&self, usize, usize) -> core::result::Result<usize, gs_engine::error::Error>
+pub const fn gs_engine::curve::Bounds::new(usize, usize) -> Self
+pub const fn gs_engine::curve::Bounds::y_degree(&self) -> usize
+impl core::clone::Clone for gs_engine::curve::Bounds
+pub fn gs_engine::curve::Bounds::clone(&self) -> Self
+impl core::clone::TrivialClone for gs_engine::curve::Bounds
+impl core::cmp::Eq for gs_engine::curve::Bounds
+pub fn gs_engine::curve::Bounds::assert_fields_are_eq(&self)
+impl core::cmp::PartialEq for gs_engine::curve::Bounds
+pub fn gs_engine::curve::Bounds::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gs_engine::curve::Bounds
+pub fn gs_engine::curve::Bounds::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gs_engine::curve::Bounds
+impl core::marker::StructuralPartialEq for gs_engine::curve::Bounds
+impl core::marker::Freeze for gs_engine::curve::Bounds
+impl core::marker::Send for gs_engine::curve::Bounds
+impl core::marker::Sync for gs_engine::curve::Bounds
+impl core::marker::Unpin for gs_engine::curve::Bounds
+impl core::marker::UnsafeUnpin for gs_engine::curve::Bounds
+impl core::panic::unwind_safe::RefUnwindSafe for gs_engine::curve::Bounds
+impl core::panic::unwind_safe::UnwindSafe for gs_engine::curve::Bounds
+pub struct gs_engine::curve::Candidate<'a, F: fgf::field::FieldBuffer>
+impl<'a, F: fgf::field::FieldBuffer> gs_engine::curve::Candidate<'a, F>
+pub const fn gs_engine::curve::Candidate<'a, F>::codeword(&self) -> &'a [fgf::field::Elem<F>]
+pub const fn gs_engine::curve::Candidate<'a, F>::coordinates(&self) -> &'a [fgf::field::Elem<F>]
+pub const fn gs_engine::curve::Candidate<'a, F>::metrics(&self) -> gs_engine::list::Metrics
+pub fn gs_engine::curve::Candidate<'a, F>::to_coordinates(&self, &funcfield::space::rr::RiemannRochSpace<F>) -> funcfield::space::coords::Coordinates<F>
+impl<'a, F: core::clone::Clone + fgf::field::FieldBuffer> core::clone::Clone for gs_engine::curve::Candidate<'a, F>
+pub fn gs_engine::curve::Candidate<'a, F>::clone(&self) -> Self
+impl<'a, F: core::fmt::Debug + fgf::field::FieldBuffer> core::fmt::Debug for gs_engine::curve::Candidate<'a, F>
+pub fn gs_engine::curve::Candidate<'a, F>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a, F: core::marker::Copy + fgf::field::FieldBuffer> core::marker::Copy for gs_engine::curve::Candidate<'a, F>
+impl<'a, F> core::marker::Freeze for gs_engine::curve::Candidate<'a, F> where &'a [fgf::field::Elem<F>]: core::marker::Freeze + core::marker::Freeze
+impl<'a, F> core::marker::Send for gs_engine::curve::Candidate<'a, F> where &'a [fgf::field::Elem<F>]: core::marker::Send + core::marker::Send
+impl<'a, F> core::marker::Sync for gs_engine::curve::Candidate<'a, F> where &'a [fgf::field::Elem<F>]: core::marker::Sync + core::marker::Sync
+impl<'a, F> core::marker::Unpin for gs_engine::curve::Candidate<'a, F> where &'a [fgf::field::Elem<F>]: core::marker::Unpin + core::marker::Unpin
+impl<'a, F> core::marker::UnsafeUnpin for gs_engine::curve::Candidate<'a, F> where &'a [fgf::field::Elem<F>]: core::marker::UnsafeUnpin + core::marker::UnsafeUnpin
+impl<'a, F> core::panic::unwind_safe::RefUnwindSafe for gs_engine::curve::Candidate<'a, F> where &'a [fgf::field::Elem<F>]: core::panic::unwind_safe::RefUnwindSafe + core::panic::unwind_safe::RefUnwindSafe
+impl<'a, F> core::panic::unwind_safe::UnwindSafe for gs_engine::curve::Candidate<'a, F> where &'a [fgf::field::Elem<F>]: core::panic::unwind_safe::UnwindSafe + core::panic::unwind_safe::UnwindSafe
+pub struct gs_engine::curve::CandidateList<F: fgf::field::FieldBuffer>
+impl<F: fgf::field::FieldBuffer> gs_engine::curve::CandidateList<F>
+pub const fn gs_engine::curve::CandidateList<F>::capacity(&self) -> usize
+pub fn gs_engine::curve::CandidateList<F>::clear(&mut self)
+pub fn gs_engine::curve::CandidateList<F>::get(&self, usize) -> core::option::Option<gs_engine::curve::Candidate<'_, F>>
+pub const fn gs_engine::curve::CandidateList<F>::is_empty(&self) -> bool
+pub fn gs_engine::curve::CandidateList<F>::iter(&self) -> impl core::iter::traits::exact_size::ExactSizeIterator<Item = gs_engine::curve::Candidate<'_, F>>
+pub const fn gs_engine::curve::CandidateList<F>::len(&self) -> usize
+pub fn gs_engine::curve::CandidateList<F>::with_capacity(usize, usize, usize) -> core::result::Result<Self, gs_engine::error::Error>
+impl<F: core::clone::Clone + fgf::field::FieldBuffer> core::clone::Clone for gs_engine::curve::CandidateList<F>
+pub fn gs_engine::curve::CandidateList<F>::clone(&self) -> Self
+impl<F: core::fmt::Debug + fgf::field::FieldBuffer> core::fmt::Debug for gs_engine::curve::CandidateList<F>
+pub fn gs_engine::curve::CandidateList<F>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<F> core::marker::Freeze for gs_engine::curve::CandidateList<F> where alloc::vec::Vec<fgf::field::Elem<F>>: core::marker::Freeze + core::marker::Freeze
+impl<F> core::marker::Send for gs_engine::curve::CandidateList<F> where alloc::vec::Vec<fgf::field::Elem<F>>: core::marker::Send + core::marker::Send
+impl<F> core::marker::Sync for gs_engine::curve::CandidateList<F> where alloc::vec::Vec<fgf::field::Elem<F>>: core::marker::Sync + core::marker::Sync
+impl<F> core::marker::Unpin for gs_engine::curve::CandidateList<F> where alloc::vec::Vec<fgf::field::Elem<F>>: core::marker::Unpin + core::marker::Unpin
+impl<F> core::marker::UnsafeUnpin for gs_engine::curve::CandidateList<F> where alloc::vec::Vec<fgf::field::Elem<F>>: core::marker::UnsafeUnpin + core::marker::UnsafeUnpin
+impl<F> core::panic::unwind_safe::RefUnwindSafe for gs_engine::curve::CandidateList<F> where alloc::vec::Vec<fgf::field::Elem<F>>: core::panic::unwind_safe::RefUnwindSafe + core::panic::unwind_safe::RefUnwindSafe
+impl<F> core::panic::unwind_safe::UnwindSafe for gs_engine::curve::CandidateList<F> where alloc::vec::Vec<fgf::field::Elem<F>>: core::panic::unwind_safe::UnwindSafe + core::panic::unwind_safe::UnwindSafe
+pub struct gs_engine::curve::DecodeReport
+impl gs_engine::curve::DecodeReport
+pub const fn gs_engine::curve::DecodeReport::active(&self) -> usize
+pub const fn gs_engine::curve::DecodeReport::assignment(&self) -> core::option::Option<gs_engine::kv::AssignmentReport>
+pub const fn gs_engine::curve::DecodeReport::bounds(&self) -> gs_engine::curve::Bounds
+pub const fn gs_engine::curve::DecodeReport::candidates(&self) -> usize
+pub const fn gs_engine::curve::DecodeReport::certified_candidates(&self) -> usize
+pub const fn gs_engine::curve::DecodeReport::certified_degree(&self) -> usize
+pub const fn gs_engine::curve::DecodeReport::effective_degree(&self) -> usize
+pub const fn gs_engine::curve::DecodeReport::erasures(&self) -> usize
+pub const fn gs_engine::curve::DecodeReport::roots_examined(&self) -> usize
+pub const fn gs_engine::curve::DecodeReport::y_degree(&self) -> usize
+impl core::clone::Clone for gs_engine::curve::DecodeReport
+pub fn gs_engine::curve::DecodeReport::clone(&self) -> Self
+impl core::clone::TrivialClone for gs_engine::curve::DecodeReport
+impl core::cmp::Eq for gs_engine::curve::DecodeReport
+pub fn gs_engine::curve::DecodeReport::assert_fields_are_eq(&self)
+impl core::cmp::PartialEq for gs_engine::curve::DecodeReport
+pub fn gs_engine::curve::DecodeReport::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gs_engine::curve::DecodeReport
+pub fn gs_engine::curve::DecodeReport::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gs_engine::curve::DecodeReport
+impl core::marker::StructuralPartialEq for gs_engine::curve::DecodeReport
+impl core::marker::Freeze for gs_engine::curve::DecodeReport
+impl core::marker::Send for gs_engine::curve::DecodeReport
+impl core::marker::Sync for gs_engine::curve::DecodeReport
+impl core::marker::Unpin for gs_engine::curve::DecodeReport
+impl core::marker::UnsafeUnpin for gs_engine::curve::DecodeReport
+impl core::panic::unwind_safe::RefUnwindSafe for gs_engine::curve::DecodeReport
+impl core::panic::unwind_safe::UnwindSafe for gs_engine::curve::DecodeReport
+pub struct gs_engine::curve::Geometry<F: fgf::field::FieldBuffer>
+impl<F: fgf::field::FieldBuffer> gs_engine::curve::Geometry<F>
+pub fn gs_engine::curve::Geometry<F>::code_length(&self) -> usize
+pub fn gs_engine::curve::Geometry<F>::designed_distance(&self) -> usize
+pub fn gs_engine::curve::Geometry<F>::dimension(&self) -> usize
+pub const fn gs_engine::curve::Geometry<F>::divisor(&self) -> &funcfield::divisor::Divisor<F>
+pub const fn gs_engine::curve::Geometry<F>::divisor_degree(&self) -> usize
+pub const fn gs_engine::curve::Geometry<F>::evaluation_plan(&self) -> &funcfield::space::eval::EvaluationPlan<F>
+pub fn gs_engine::curve::Geometry<F>::field(&self) -> &funcfield::field::unified::FunctionField<F>
+pub const fn gs_engine::curve::Geometry<F>::genus(&self) -> usize
+pub fn gs_engine::curve::Geometry<F>::new(funcfield::space::rr::RiemannRochSpace<F>, alloc::vec::Vec<funcfield::place::place::RationalPlace<F>>, funcfield::params::Limits) -> core::result::Result<Self, gs_engine::error::Error>
+pub fn gs_engine::curve::Geometry<F>::places(&self) -> &[funcfield::place::place::RationalPlace<F>]
+pub const fn gs_engine::curve::Geometry<F>::space(&self) -> &funcfield::space::rr::RiemannRochSpace<F>
+impl<F: core::clone::Clone + fgf::field::FieldBuffer> core::clone::Clone for gs_engine::curve::Geometry<F>
+pub fn gs_engine::curve::Geometry<F>::clone(&self) -> Self
+impl<F: core::fmt::Debug + fgf::field::FieldBuffer> core::fmt::Debug for gs_engine::curve::Geometry<F>
+pub fn gs_engine::curve::Geometry<F>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<F> core::marker::Freeze for gs_engine::curve::Geometry<F> where funcfield::space::rr::RiemannRochSpace<F>: core::marker::Freeze, alloc::vec::Vec<funcfield::place::place::RationalPlace<F>>: core::marker::Freeze, funcfield::space::eval::EvaluationPlan<F>: core::marker::Freeze, alloc::vec::Vec<funcfield::place::jet::LocalParameter<F>>: core::marker::Freeze
+impl<F> core::marker::Send for gs_engine::curve::Geometry<F> where funcfield::space::rr::RiemannRochSpace<F>: core::marker::Send, alloc::vec::Vec<funcfield::place::place::RationalPlace<F>>: core::marker::Send, funcfield::space::eval::EvaluationPlan<F>: core::marker::Send, alloc::vec::Vec<funcfield::place::jet::LocalParameter<F>>: core::marker::Send
+impl<F> core::marker::Sync for gs_engine::curve::Geometry<F> where funcfield::space::rr::RiemannRochSpace<F>: core::marker::Sync, alloc::vec::Vec<funcfield::place::place::RationalPlace<F>>: core::marker::Sync, funcfield::space::eval::EvaluationPlan<F>: core::marker::Sync, alloc::vec::Vec<funcfield::place::jet::LocalParameter<F>>: core::marker::Sync
+impl<F> core::marker::Unpin for gs_engine::curve::Geometry<F> where funcfield::space::rr::RiemannRochSpace<F>: core::marker::Unpin, alloc::vec::Vec<funcfield::place::place::RationalPlace<F>>: core::marker::Unpin, funcfield::space::eval::EvaluationPlan<F>: core::marker::Unpin, alloc::vec::Vec<funcfield::place::jet::LocalParameter<F>>: core::marker::Unpin
+impl<F> core::marker::UnsafeUnpin for gs_engine::curve::Geometry<F> where funcfield::space::rr::RiemannRochSpace<F>: core::marker::UnsafeUnpin, alloc::vec::Vec<funcfield::place::place::RationalPlace<F>>: core::marker::UnsafeUnpin, funcfield::space::eval::EvaluationPlan<F>: core::marker::UnsafeUnpin, alloc::vec::Vec<funcfield::place::jet::LocalParameter<F>>: core::marker::UnsafeUnpin
+impl<F> core::panic::unwind_safe::RefUnwindSafe for gs_engine::curve::Geometry<F> where funcfield::space::rr::RiemannRochSpace<F>: core::panic::unwind_safe::RefUnwindSafe, alloc::vec::Vec<funcfield::place::place::RationalPlace<F>>: core::panic::unwind_safe::RefUnwindSafe, funcfield::space::eval::EvaluationPlan<F>: core::panic::unwind_safe::RefUnwindSafe, alloc::vec::Vec<funcfield::place::jet::LocalParameter<F>>: core::panic::unwind_safe::RefUnwindSafe
+impl<F> core::panic::unwind_safe::UnwindSafe for gs_engine::curve::Geometry<F> where funcfield::space::rr::RiemannRochSpace<F>: core::panic::unwind_safe::UnwindSafe, alloc::vec::Vec<funcfield::place::place::RationalPlace<F>>: core::panic::unwind_safe::UnwindSafe, funcfield::space::eval::EvaluationPlan<F>: core::panic::unwind_safe::UnwindSafe, alloc::vec::Vec<funcfield::place::jet::LocalParameter<F>>: core::panic::unwind_safe::UnwindSafe
+pub struct gs_engine::curve::GsDecoder<F: fgf::field::FieldBuffer>
+impl<F: fgf::field::FieldBuffer> gs_engine::curve::GsDecoder<F>
+pub fn gs_engine::curve::GsDecoder<F>::candidate_list(&self) -> core::result::Result<gs_engine::curve::CandidateList<F>, gs_engine::error::Error>
+pub fn gs_engine::curve::GsDecoder<F>::decode_batch_into(&self, &[&[fgf::field::Elem<F>]], &mut [gs_engine::curve::Workspace<F>], &mut [gs_engine::curve::CandidateList<F>], &mut [core::result::Result<gs_engine::curve::DecodeReport, gs_engine::error::Error>])
+pub fn gs_engine::curve::GsDecoder<F>::decode_batch_par_into(&self, &[&[fgf::field::Elem<F>]], &mut [gs_engine::curve::Workspace<F>], &mut [gs_engine::curve::CandidateList<F>], &mut [core::result::Result<gs_engine::curve::DecodeReport, gs_engine::error::Error>]) where F: core::marker::Send + core::marker::Sync
+pub fn gs_engine::curve::GsDecoder<F>::decode_erasures_into(&self, &[fgf::field::Elem<F>], &[usize], &mut gs_engine::curve::Workspace<F>, &mut gs_engine::curve::CandidateList<F>) -> core::result::Result<gs_engine::curve::DecodeReport, gs_engine::error::Error>
+pub fn gs_engine::curve::GsDecoder<F>::decode_into(&self, &[fgf::field::Elem<F>], &mut gs_engine::curve::Workspace<F>, &mut gs_engine::curve::CandidateList<F>) -> core::result::Result<gs_engine::curve::DecodeReport, gs_engine::error::Error>
+pub const fn gs_engine::curve::GsDecoder<F>::geometry(&self) -> &gs_engine::curve::Geometry<F>
+pub fn gs_engine::curve::GsDecoder<F>::new(gs_engine::curve::Geometry<F>, gs_engine::curve::HardParams, gs_engine::params::Limits, funcfield::params::Limits) -> core::result::Result<Self, gs_engine::error::Error>
+pub fn gs_engine::curve::GsDecoder<F>::new_binary(gs_engine::curve::Geometry<F>, gs_engine::curve::HardParams, gs_engine::params::Limits, funcfield::params::Limits) -> core::result::Result<Self, gs_engine::error::Error> where F: fgf::field::binary::BinaryField
+pub const fn gs_engine::curve::GsDecoder<F>::params(&self) -> gs_engine::curve::HardParams
+pub const fn gs_engine::curve::GsDecoder<F>::with_candidate_order(self, gs_engine::gs::CandidateOrder) -> Self
+pub fn gs_engine::curve::GsDecoder<F>::with_divisor(gs_engine::curve::Geometry<F>, funcfield::divisor::Divisor<F>, gs_engine::curve::HardParams, gs_engine::params::Limits, funcfield::params::Limits) -> core::result::Result<Self, gs_engine::error::Error>
+pub fn gs_engine::curve::GsDecoder<F>::with_divisor_binary(gs_engine::curve::Geometry<F>, funcfield::divisor::Divisor<F>, gs_engine::curve::HardParams, gs_engine::params::Limits, funcfield::params::Limits) -> core::result::Result<Self, gs_engine::error::Error> where F: fgf::field::binary::BinaryField
+pub const fn gs_engine::curve::GsDecoder<F>::with_selection(self, gs_engine::gs::Selection) -> Self
+pub fn gs_engine::curve::GsDecoder<F>::workspace(&self) -> core::result::Result<gs_engine::curve::Workspace<F>, gs_engine::error::Error>
+impl<F: core::clone::Clone + fgf::field::FieldBuffer> core::clone::Clone for gs_engine::curve::GsDecoder<F>
+pub fn gs_engine::curve::GsDecoder<F>::clone(&self) -> Self
+impl<F: core::fmt::Debug + fgf::field::FieldBuffer> core::fmt::Debug for gs_engine::curve::GsDecoder<F>
+pub fn gs_engine::curve::GsDecoder<F>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<F> core::marker::Freeze for gs_engine::curve::GsDecoder<F> where gs_engine::curve::Geometry<F>: core::marker::Freeze, PreparedFiltration<F>: core::marker::Freeze, PreparedRootLifter<F>: core::marker::Freeze, CurveRootConfig<F>: core::marker::Freeze
+impl<F> core::marker::Send for gs_engine::curve::GsDecoder<F> where gs_engine::curve::Geometry<F>: core::marker::Send, PreparedFiltration<F>: core::marker::Send, PreparedRootLifter<F>: core::marker::Send, CurveRootConfig<F>: core::marker::Send
+impl<F> core::marker::Sync for gs_engine::curve::GsDecoder<F> where gs_engine::curve::Geometry<F>: core::marker::Sync, PreparedFiltration<F>: core::marker::Sync, PreparedRootLifter<F>: core::marker::Sync, CurveRootConfig<F>: core::marker::Sync
+impl<F> core::marker::Unpin for gs_engine::curve::GsDecoder<F> where gs_engine::curve::Geometry<F>: core::marker::Unpin, PreparedFiltration<F>: core::marker::Unpin, PreparedRootLifter<F>: core::marker::Unpin, CurveRootConfig<F>: core::marker::Unpin
+impl<F> core::marker::UnsafeUnpin for gs_engine::curve::GsDecoder<F> where gs_engine::curve::Geometry<F>: core::marker::UnsafeUnpin, PreparedFiltration<F>: core::marker::UnsafeUnpin, PreparedRootLifter<F>: core::marker::UnsafeUnpin, CurveRootConfig<F>: core::marker::UnsafeUnpin
+impl<F> !core::panic::unwind_safe::RefUnwindSafe for gs_engine::curve::GsDecoder<F>
+impl<F> !core::panic::unwind_safe::UnwindSafe for gs_engine::curve::GsDecoder<F>
+pub struct gs_engine::curve::HardParams
+impl gs_engine::curve::HardParams
+pub const fn gs_engine::curve::HardParams::bounds(&self) -> gs_engine::curve::Bounds
+pub const fn gs_engine::curve::HardParams::code_length(&self) -> usize
+pub const fn gs_engine::curve::HardParams::degree_bound(&self) -> usize
+pub const fn gs_engine::curve::HardParams::dimension(&self) -> usize
+pub const fn gs_engine::curve::HardParams::divisor_degree(&self) -> usize
+pub const fn gs_engine::curve::HardParams::genus(&self) -> usize
+pub const fn gs_engine::curve::HardParams::guaranteed_radius(&self) -> usize
+pub const fn gs_engine::curve::HardParams::multiplicity(&self) -> usize
+pub fn gs_engine::curve::HardParams::new<F: fgf::field::FieldBuffer>(&gs_engine::curve::Geometry<F>, usize, usize, usize, usize, gs_engine::params::Limits) -> core::result::Result<Self, gs_engine::error::Error>
+pub const fn gs_engine::curve::HardParams::radius(&self) -> usize
+pub fn gs_engine::curve::HardParams::search<F: fgf::field::FieldBuffer>(&gs_engine::curve::Geometry<F>, usize, gs_engine::params::Limits) -> core::result::Result<Self, gs_engine::error::Error>
+pub const fn gs_engine::curve::HardParams::y_degree(&self) -> usize
+impl core::clone::Clone for gs_engine::curve::HardParams
+pub fn gs_engine::curve::HardParams::clone(&self) -> Self
+impl core::clone::TrivialClone for gs_engine::curve::HardParams
+impl core::cmp::Eq for gs_engine::curve::HardParams
+pub fn gs_engine::curve::HardParams::assert_fields_are_eq(&self)
+impl core::cmp::PartialEq for gs_engine::curve::HardParams
+pub fn gs_engine::curve::HardParams::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gs_engine::curve::HardParams
+pub fn gs_engine::curve::HardParams::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gs_engine::curve::HardParams
+impl core::marker::StructuralPartialEq for gs_engine::curve::HardParams
+impl core::marker::Freeze for gs_engine::curve::HardParams
+impl core::marker::Send for gs_engine::curve::HardParams
+impl core::marker::Sync for gs_engine::curve::HardParams
+impl core::marker::Unpin for gs_engine::curve::HardParams
+impl core::marker::UnsafeUnpin for gs_engine::curve::HardParams
+impl core::panic::unwind_safe::RefUnwindSafe for gs_engine::curve::HardParams
+impl core::panic::unwind_safe::UnwindSafe for gs_engine::curve::HardParams
+pub struct gs_engine::curve::Interpolant<F: fgf::field::FieldBuffer>
+impl<F: fgf::field::FieldBuffer> gs_engine::curve::Interpolant<F>
+pub const fn gs_engine::curve::Interpolant<F>::certified_degree(&self) -> core::option::Option<usize>
+pub const fn gs_engine::curve::Interpolant<F>::effective_degree(&self) -> core::option::Option<usize>
+pub const fn gs_engine::curve::Interpolant<F>::empty() -> Self
+pub const fn gs_engine::curve::Interpolant<F>::is_zero(&self) -> bool
+pub fn gs_engine::curve::Interpolant<F>::target_divisor(&self) -> core::result::Result<core::option::Option<funcfield::divisor::Divisor<F>>, gs_engine::error::Error>
+pub fn gs_engine::curve::Interpolant<F>::verify_hasse(&self, gs_engine::interpolation::MatrixView<'_, F>) -> core::result::Result<bool, gs_engine::error::Error>
+pub fn gs_engine::curve::Interpolant<F>::y_coefficient(&self, usize) -> core::result::Result<core::option::Option<funcfield::function::unified::Function<F>>, gs_engine::error::Error>
+pub fn gs_engine::curve::Interpolant<F>::y_coefficient_coordinates(&self, usize) -> core::option::Option<funcfield::space::coords::Coordinates<F>>
+pub fn gs_engine::curve::Interpolant<F>::y_coefficient_space(&self, usize) -> core::option::Option<&funcfield::space::rr::RiemannRochSpace<F>>
+pub const fn gs_engine::curve::Interpolant<F>::y_degree(&self) -> core::option::Option<usize>
+impl<F: core::clone::Clone + fgf::field::FieldBuffer> core::clone::Clone for gs_engine::curve::Interpolant<F>
+pub fn gs_engine::curve::Interpolant<F>::clone(&self) -> Self
+impl<F: fgf::field::FieldBuffer> core::default::Default for gs_engine::curve::Interpolant<F>
+pub fn gs_engine::curve::Interpolant<F>::default() -> Self
+impl<F: fgf::field::FieldBuffer> core::fmt::Debug for gs_engine::curve::Interpolant<F>
+pub fn gs_engine::curve::Interpolant<F>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<F> core::marker::Freeze for gs_engine::curve::Interpolant<F> where core::option::Option<alloc::rcs::arc::Arc<PreparedFiltration<F>>>: core::marker::Freeze, alloc::vec::Vec<fgf::field::Elem<F>>: core::marker::Freeze
+impl<F> core::marker::Send for gs_engine::curve::Interpolant<F> where core::option::Option<alloc::rcs::arc::Arc<PreparedFiltration<F>>>: core::marker::Send, alloc::vec::Vec<fgf::field::Elem<F>>: core::marker::Send
+impl<F> core::marker::Sync for gs_engine::curve::Interpolant<F> where core::option::Option<alloc::rcs::arc::Arc<PreparedFiltration<F>>>: core::marker::Sync, alloc::vec::Vec<fgf::field::Elem<F>>: core::marker::Sync
+impl<F> core::marker::Unpin for gs_engine::curve::Interpolant<F> where core::option::Option<alloc::rcs::arc::Arc<PreparedFiltration<F>>>: core::marker::Unpin, alloc::vec::Vec<fgf::field::Elem<F>>: core::marker::Unpin
+impl<F> core::marker::UnsafeUnpin for gs_engine::curve::Interpolant<F> where core::option::Option<alloc::rcs::arc::Arc<PreparedFiltration<F>>>: core::marker::UnsafeUnpin, alloc::vec::Vec<fgf::field::Elem<F>>: core::marker::UnsafeUnpin
+impl<F> core::panic::unwind_safe::RefUnwindSafe for gs_engine::curve::Interpolant<F> where core::option::Option<alloc::rcs::arc::Arc<PreparedFiltration<F>>>: core::panic::unwind_safe::RefUnwindSafe, alloc::vec::Vec<fgf::field::Elem<F>>: core::panic::unwind_safe::RefUnwindSafe
+impl<F> core::panic::unwind_safe::UnwindSafe for gs_engine::curve::Interpolant<F> where core::option::Option<alloc::rcs::arc::Arc<PreparedFiltration<F>>>: core::panic::unwind_safe::UnwindSafe, alloc::vec::Vec<fgf::field::Elem<F>>: core::panic::unwind_safe::UnwindSafe
+pub struct gs_engine::curve::InterpolationReport
+impl gs_engine::curve::InterpolationReport
+pub const fn gs_engine::curve::InterpolationReport::bounds(&self) -> gs_engine::curve::Bounds
+pub const fn gs_engine::curve::InterpolationReport::certified_degree(&self) -> usize
+pub const fn gs_engine::curve::InterpolationReport::constraints(&self) -> usize
+pub const fn gs_engine::curve::InterpolationReport::effective_degree(&self) -> usize
+pub const fn gs_engine::curve::InterpolationReport::y_degree(&self) -> usize
+impl core::clone::Clone for gs_engine::curve::InterpolationReport
+pub fn gs_engine::curve::InterpolationReport::clone(&self) -> Self
+impl core::clone::TrivialClone for gs_engine::curve::InterpolationReport
+impl core::cmp::Eq for gs_engine::curve::InterpolationReport
+pub fn gs_engine::curve::InterpolationReport::assert_fields_are_eq(&self)
+impl core::cmp::PartialEq for gs_engine::curve::InterpolationReport
+pub fn gs_engine::curve::InterpolationReport::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gs_engine::curve::InterpolationReport
+pub fn gs_engine::curve::InterpolationReport::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gs_engine::curve::InterpolationReport
+impl core::marker::StructuralPartialEq for gs_engine::curve::InterpolationReport
+impl core::marker::Freeze for gs_engine::curve::InterpolationReport
+impl core::marker::Send for gs_engine::curve::InterpolationReport
+impl core::marker::Sync for gs_engine::curve::InterpolationReport
+impl core::marker::Unpin for gs_engine::curve::InterpolationReport
+impl core::marker::UnsafeUnpin for gs_engine::curve::InterpolationReport
+impl core::panic::unwind_safe::RefUnwindSafe for gs_engine::curve::InterpolationReport
+impl core::panic::unwind_safe::UnwindSafe for gs_engine::curve::InterpolationReport
+pub struct gs_engine::curve::Interpolator<F: fgf::field::FieldBuffer>
+impl<F: fgf::field::FieldBuffer> gs_engine::curve::Interpolator<F>
+pub fn gs_engine::curve::Interpolator<F>::basis_dimension(&self, gs_engine::curve::Bounds) -> usize
+pub const fn gs_engine::curve::Interpolator<F>::geometry(&self) -> &gs_engine::curve::Geometry<F>
+pub fn gs_engine::curve::Interpolator<F>::interpolant(&self) -> core::result::Result<gs_engine::curve::Interpolant<F>, gs_engine::error::Error>
+pub fn gs_engine::curve::Interpolator<F>::interpolate_into(&self, gs_engine::interpolation::MatrixView<'_, F>, gs_engine::curve::Bounds, &mut gs_engine::curve::Workspace<F>, &mut gs_engine::curve::Interpolant<F>) -> core::result::Result<gs_engine::curve::InterpolationReport, gs_engine::error::Error>
+pub fn gs_engine::curve::Interpolator<F>::max_bounds(&self) -> gs_engine::curve::Bounds
+pub fn gs_engine::curve::Interpolator<F>::max_multiplicity(&self) -> usize
+pub fn gs_engine::curve::Interpolator<F>::new(gs_engine::curve::Geometry<F>, gs_engine::curve::Bounds, usize, gs_engine::params::Limits, funcfield::params::Limits) -> core::result::Result<Self, gs_engine::error::Error>
+pub fn gs_engine::curve::Interpolator<F>::with_divisor(gs_engine::curve::Geometry<F>, funcfield::divisor::Divisor<F>, usize, usize, gs_engine::params::Limits, funcfield::params::Limits) -> core::result::Result<Self, gs_engine::error::Error>
+pub fn gs_engine::curve::Interpolator<F>::workspace(&self) -> core::result::Result<gs_engine::curve::Workspace<F>, gs_engine::error::Error>
+impl<F: core::clone::Clone + fgf::field::FieldBuffer> core::clone::Clone for gs_engine::curve::Interpolator<F>
+pub fn gs_engine::curve::Interpolator<F>::clone(&self) -> Self
+impl<F: core::fmt::Debug + fgf::field::FieldBuffer> core::fmt::Debug for gs_engine::curve::Interpolator<F>
+pub fn gs_engine::curve::Interpolator<F>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<F> core::marker::Freeze for gs_engine::curve::Interpolator<F> where gs_engine::curve::Geometry<F>: core::marker::Freeze, alloc::rcs::arc::Arc<PreparedFiltration<F>>: core::marker::Freeze
+impl<F> core::marker::Send for gs_engine::curve::Interpolator<F> where gs_engine::curve::Geometry<F>: core::marker::Send, alloc::rcs::arc::Arc<PreparedFiltration<F>>: core::marker::Send
+impl<F> core::marker::Sync for gs_engine::curve::Interpolator<F> where gs_engine::curve::Geometry<F>: core::marker::Sync, alloc::rcs::arc::Arc<PreparedFiltration<F>>: core::marker::Sync
+impl<F> core::marker::Unpin for gs_engine::curve::Interpolator<F> where gs_engine::curve::Geometry<F>: core::marker::Unpin, alloc::rcs::arc::Arc<PreparedFiltration<F>>: core::marker::Unpin
+impl<F> core::marker::UnsafeUnpin for gs_engine::curve::Interpolator<F> where gs_engine::curve::Geometry<F>: core::marker::UnsafeUnpin, alloc::rcs::arc::Arc<PreparedFiltration<F>>: core::marker::UnsafeUnpin
+impl<F> core::panic::unwind_safe::RefUnwindSafe for gs_engine::curve::Interpolator<F> where gs_engine::curve::Geometry<F>: core::panic::unwind_safe::RefUnwindSafe, alloc::rcs::arc::Arc<PreparedFiltration<F>>: core::panic::unwind_safe::RefUnwindSafe
+impl<F> core::panic::unwind_safe::UnwindSafe for gs_engine::curve::Interpolator<F> where gs_engine::curve::Geometry<F>: core::panic::unwind_safe::UnwindSafe, alloc::rcs::arc::Arc<PreparedFiltration<F>>: core::panic::unwind_safe::UnwindSafe
+pub struct gs_engine::curve::KvDecoder<F: fgf::field::FieldBuffer>
+impl<F: fgf::field::FieldBuffer> gs_engine::curve::KvDecoder<F>
+pub fn gs_engine::curve::KvDecoder<F>::assign_into(&self, softmetric::qary::view::QaryView<'_, F>, &mut gs_engine::curve::Workspace<F>, &mut gs_engine::interpolation::MultiplicityMatrix<F>) -> core::result::Result<gs_engine::kv::AssignmentReport, gs_engine::error::Error>
+pub fn gs_engine::curve::KvDecoder<F>::assign_sparse_into(&self, gs_engine::kv::SparseView<'_, F>, &mut gs_engine::curve::Workspace<F>, &mut gs_engine::interpolation::MultiplicityMatrix<F>) -> core::result::Result<gs_engine::kv::AssignmentReport, gs_engine::error::Error>
+pub fn gs_engine::curve::KvDecoder<F>::candidate_list(&self) -> core::result::Result<gs_engine::curve::CandidateList<F>, gs_engine::error::Error>
+pub const fn gs_engine::curve::KvDecoder<F>::config(&self) -> gs_engine::kv::Config
+pub fn gs_engine::curve::KvDecoder<F>::decode_batch_into(&self, &[softmetric::qary::view::QaryView<'_, F>], &mut [gs_engine::curve::Workspace<F>], &mut [gs_engine::curve::CandidateList<F>], &mut [core::result::Result<gs_engine::curve::DecodeReport, gs_engine::error::Error>])
+pub fn gs_engine::curve::KvDecoder<F>::decode_batch_par_into(&self, &[softmetric::qary::view::QaryView<'_, F>], &mut [gs_engine::curve::Workspace<F>], &mut [gs_engine::curve::CandidateList<F>], &mut [core::result::Result<gs_engine::curve::DecodeReport, gs_engine::error::Error>]) where F: core::marker::Send + core::marker::Sync
+pub fn gs_engine::curve::KvDecoder<F>::decode_into(&self, softmetric::qary::view::QaryView<'_, F>, &mut gs_engine::curve::Workspace<F>, &mut gs_engine::curve::CandidateList<F>) -> core::result::Result<gs_engine::curve::DecodeReport, gs_engine::error::Error>
+pub fn gs_engine::curve::KvDecoder<F>::decode_matrix_into(&self, gs_engine::interpolation::MatrixView<'_, F>, softmetric::qary::view::QaryView<'_, F>, &mut gs_engine::curve::Workspace<F>, &mut gs_engine::curve::CandidateList<F>) -> core::result::Result<gs_engine::curve::DecodeReport, gs_engine::error::Error>
+pub fn gs_engine::curve::KvDecoder<F>::decode_sparse_batch_into(&self, &[gs_engine::kv::SparseView<'_, F>], &mut [gs_engine::curve::Workspace<F>], &mut [gs_engine::curve::CandidateList<F>], &mut [core::result::Result<gs_engine::curve::DecodeReport, gs_engine::error::Error>])
+pub fn gs_engine::curve::KvDecoder<F>::decode_sparse_batch_par_into(&self, &[gs_engine::kv::SparseView<'_, F>], &mut [gs_engine::curve::Workspace<F>], &mut [gs_engine::curve::CandidateList<F>], &mut [core::result::Result<gs_engine::curve::DecodeReport, gs_engine::error::Error>]) where F: core::marker::Send + core::marker::Sync
+pub fn gs_engine::curve::KvDecoder<F>::decode_sparse_into(&self, gs_engine::kv::SparseView<'_, F>, &mut gs_engine::curve::Workspace<F>, &mut gs_engine::curve::CandidateList<F>) -> core::result::Result<gs_engine::curve::DecodeReport, gs_engine::error::Error>
+pub fn gs_engine::curve::KvDecoder<F>::decode_sparse_matrix_into(&self, gs_engine::interpolation::MatrixView<'_, F>, gs_engine::kv::SparseView<'_, F>, &mut gs_engine::curve::Workspace<F>, &mut gs_engine::curve::CandidateList<F>) -> core::result::Result<gs_engine::curve::DecodeReport, gs_engine::error::Error>
+pub const fn gs_engine::curve::KvDecoder<F>::geometry(&self) -> &gs_engine::curve::Geometry<F>
+pub const fn gs_engine::curve::KvDecoder<F>::max_prepared_constraint_cost(&self) -> usize
+pub fn gs_engine::curve::KvDecoder<F>::multiplicity_matrix(&self) -> core::result::Result<gs_engine::interpolation::MultiplicityMatrix<F>, gs_engine::error::Error>
+pub fn gs_engine::curve::KvDecoder<F>::new(gs_engine::curve::Geometry<F>, gs_engine::kv::Config, gs_engine::params::Limits, funcfield::params::Limits) -> core::result::Result<Self, gs_engine::error::Error>
+pub fn gs_engine::curve::KvDecoder<F>::new_binary(gs_engine::curve::Geometry<F>, gs_engine::kv::Config, gs_engine::params::Limits, funcfield::params::Limits) -> core::result::Result<Self, gs_engine::error::Error> where F: fgf::field::binary::BinaryField
+pub fn gs_engine::curve::KvDecoder<F>::with_max_constraint_cost(gs_engine::curve::Geometry<F>, gs_engine::kv::Config, usize, gs_engine::params::Limits, funcfield::params::Limits) -> core::result::Result<Self, gs_engine::error::Error>
+pub fn gs_engine::curve::KvDecoder<F>::with_max_constraint_cost_binary(gs_engine::curve::Geometry<F>, gs_engine::kv::Config, usize, gs_engine::params::Limits, funcfield::params::Limits) -> core::result::Result<Self, gs_engine::error::Error> where F: fgf::field::binary::BinaryField
+pub fn gs_engine::curve::KvDecoder<F>::workspace(&self) -> core::result::Result<gs_engine::curve::Workspace<F>, gs_engine::error::Error>
+impl<F: core::clone::Clone + fgf::field::FieldBuffer> core::clone::Clone for gs_engine::curve::KvDecoder<F>
+pub fn gs_engine::curve::KvDecoder<F>::clone(&self) -> Self
+impl<F: core::fmt::Debug + fgf::field::FieldBuffer> core::fmt::Debug for gs_engine::curve::KvDecoder<F>
+pub fn gs_engine::curve::KvDecoder<F>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<F> core::marker::Freeze for gs_engine::curve::KvDecoder<F> where gs_engine::curve::Geometry<F>: core::marker::Freeze, PreparedFiltration<F>: core::marker::Freeze, PreparedRootLifter<F>: core::marker::Freeze, CurveRootConfig<F>: core::marker::Freeze
+impl<F> core::marker::Send for gs_engine::curve::KvDecoder<F> where gs_engine::curve::Geometry<F>: core::marker::Send, PreparedFiltration<F>: core::marker::Send, PreparedRootLifter<F>: core::marker::Send, CurveRootConfig<F>: core::marker::Send
+impl<F> core::marker::Sync for gs_engine::curve::KvDecoder<F> where gs_engine::curve::Geometry<F>: core::marker::Sync, PreparedFiltration<F>: core::marker::Sync, PreparedRootLifter<F>: core::marker::Sync, CurveRootConfig<F>: core::marker::Sync
+impl<F> core::marker::Unpin for gs_engine::curve::KvDecoder<F> where gs_engine::curve::Geometry<F>: core::marker::Unpin, PreparedFiltration<F>: core::marker::Unpin, PreparedRootLifter<F>: core::marker::Unpin, CurveRootConfig<F>: core::marker::Unpin
+impl<F> core::marker::UnsafeUnpin for gs_engine::curve::KvDecoder<F> where gs_engine::curve::Geometry<F>: core::marker::UnsafeUnpin, PreparedFiltration<F>: core::marker::UnsafeUnpin, PreparedRootLifter<F>: core::marker::UnsafeUnpin, CurveRootConfig<F>: core::marker::UnsafeUnpin
+impl<F> !core::panic::unwind_safe::RefUnwindSafe for gs_engine::curve::KvDecoder<F>
+impl<F> !core::panic::unwind_safe::UnwindSafe for gs_engine::curve::KvDecoder<F>
+pub struct gs_engine::curve::Workspace<F: fgf::field::FieldBuffer>
+impl<F: core::fmt::Debug + fgf::field::FieldBuffer> core::fmt::Debug for gs_engine::curve::Workspace<F>
+pub fn gs_engine::curve::Workspace<F>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<F> core::marker::Freeze for gs_engine::curve::Workspace<F> where WorkspaceCore<F>: core::marker::Freeze, AssignmentScratch<F>: core::marker::Freeze, gs_engine::interpolation::MultiplicityMatrix<F>: core::marker::Freeze
+impl<F> core::marker::Send for gs_engine::curve::Workspace<F> where WorkspaceCore<F>: core::marker::Send, AssignmentScratch<F>: core::marker::Send, gs_engine::interpolation::MultiplicityMatrix<F>: core::marker::Send
+impl<F> core::marker::Sync for gs_engine::curve::Workspace<F> where WorkspaceCore<F>: core::marker::Sync, AssignmentScratch<F>: core::marker::Sync, gs_engine::interpolation::MultiplicityMatrix<F>: core::marker::Sync
+impl<F> core::marker::Unpin for gs_engine::curve::Workspace<F> where WorkspaceCore<F>: core::marker::Unpin, AssignmentScratch<F>: core::marker::Unpin, gs_engine::interpolation::MultiplicityMatrix<F>: core::marker::Unpin
+impl<F> core::marker::UnsafeUnpin for gs_engine::curve::Workspace<F> where WorkspaceCore<F>: core::marker::UnsafeUnpin, AssignmentScratch<F>: core::marker::UnsafeUnpin, gs_engine::interpolation::MultiplicityMatrix<F>: core::marker::UnsafeUnpin
+impl<F> core::panic::unwind_safe::RefUnwindSafe for gs_engine::curve::Workspace<F> where WorkspaceCore<F>: core::panic::unwind_safe::RefUnwindSafe, AssignmentScratch<F>: core::panic::unwind_safe::RefUnwindSafe, gs_engine::interpolation::MultiplicityMatrix<F>: core::panic::unwind_safe::RefUnwindSafe
+impl<F> core::panic::unwind_safe::UnwindSafe for gs_engine::curve::Workspace<F> where WorkspaceCore<F>: core::panic::unwind_safe::UnwindSafe, AssignmentScratch<F>: core::panic::unwind_safe::UnwindSafe, gs_engine::interpolation::MultiplicityMatrix<F>: core::panic::unwind_safe::UnwindSafe
 pub mod gs_engine::error
 #[non_exhaustive] pub enum gs_engine::error::Error
+pub gs_engine::error::Error::CurveComputationFailed
+pub gs_engine::error::Error::CurveComputationFailed::reason: &'static str
 pub gs_engine::error::Error::DuplicateSymbol
 pub gs_engine::error::Error::DuplicateSymbol::coordinate: usize
 pub gs_engine::error::Error::GeometryOverflow
@@ -16,6 +310,8 @@ pub gs_engine::error::Error::InsufficientInterpolationSpace::monomials: usize
 pub gs_engine::error::Error::InsufficientSupport
 pub gs_engine::error::Error::InsufficientSupport::active: usize
 pub gs_engine::error::Error::InsufficientSupport::dimension: usize
+pub gs_engine::error::Error::InvalidCurveGeometry
+pub gs_engine::error::Error::InvalidCurveGeometry::reason: &'static str
 pub gs_engine::error::Error::InvalidReliability
 pub gs_engine::error::Error::InvalidReliability::coordinate: usize
 pub gs_engine::error::Error::NoFeasibleParameters

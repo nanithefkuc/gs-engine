@@ -27,6 +27,8 @@ std = [
     "poly-ring/std",
     "polymat/std",
     "softmetric/std",
+    "funcfield?/std",
+    "gfm?/std",
 ]
 simd = [
     "std",
@@ -35,6 +37,8 @@ simd = [
     "poly-ring/simd",
     "polymat/simd",
     "softmetric/simd",
+    "funcfield?/simd",
+    "gfm?/simd",
 ]
 simd512 = [
     "simd",
@@ -43,8 +47,11 @@ simd512 = [
     "poly-ring/simd512",
     "polymat/simd512",
     "softmetric/simd512",
+    "funcfield?/simd512",
+    "gfm?/simd512",
 ]
 parallel = ["std", "dep:rayon"]
+curve = ["dep:funcfield", "dep:gfm"]
 # Unstable implementation APIs for differential tests and benchmarking.
 # This feature changes reachability only and carries no compatibility promise.
 internals = []
@@ -52,14 +59,16 @@ internals = []
 [dependencies]
 fgf = { version = "4.5.0", default-features = false, features = ["alloc"] }
 butterfly-fft = { version = "2.0.7", default-features = false }
-poly-ring = { version = "2.3.0", default-features = false, features = ["fft"] }
-polymat = { version = "1.1.0", default-features = false }
+poly-ring = { version = "2.4.0", default-features = false, features = ["fft"] }
+polymat = { version = "1.1.1", default-features = false }
 softmetric = { version = "0.1.0", default-features = false }
 rayon = { version = "1.12.0", optional = true }
+gfm = { version = "2.2.4", default-features = false, optional = true }
+funcfield = { git = "https://github.com/nanithefkuc/funcfield", tag = "v0.1.0", default-features = false, optional = true }
 
 [dev-dependencies]
 wchannel = { git = "https://github.com/nanithefkuc/wchannel", tag = "v0.2.0" }
-gfm = { version = "2.2.3", default-features = false }
+gfm = { version = "2.2.4", default-features = false }
 
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
@@ -80,6 +89,11 @@ required-features = ["internals"]
 [[bench]]
 name = "batch"
 harness = false
+
+[[bench]]
+name = "curve"
+harness = false
+required-features = ["curve"]
 
 [package.metadata.docs.rs]
 all-features = true
