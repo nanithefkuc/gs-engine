@@ -2108,3 +2108,223 @@ fn reports_clones_anchor_tiers_and_additional_error_branches() {
         "sparse -inf must exclude all-zero candidate"
     );
 }
+
+#[test]
+fn curve_geometry_anchor_workspace_and_decoder_validation_guards() {
+    let limits = generous_limits();
+
+    // 1. Geometry::new rejection branches + accessors on P^1(F_5) and Hermitian GF(4).
+    let p1 = funcfield::field::FunctionField::from(
+        funcfield::field::RationalField::<Fp5>::new().unwrap(),
+    );
+    let p1_other = funcfield::field::FunctionField::from(
+        funcfield::field::RationalField::<Fp5>::new().unwrap(),
+    );
+    let all_p1 = p1.rational_places(ff_limits()).unwrap();
+    let p_inf = p1.infinite_places()[0].clone();
+    let fin_p1: Vec<_> = all_p1
+        .iter()
+        .filter(|p| p.key() != p_inf.key())
+        .cloned()
+        .collect();
+    let sp2 = p1
+        .riemann_roch_space(&Divisor::from_place(p_inf.clone(), 2), ff_limits())
+        .unwrap();
+
+    // Empty places
+    assert!(matches!(
+        Geometry::new(sp2.clone(), Vec::new(), ff_limits()),
+        Err(Error::InvalidCurveGeometry { .. })
+    ));
+    // Place from another FunctionField
+    let foreign_place = p1_other
+        .rational_places(ff_limits())
+        .unwrap()
+        .pop()
+        .unwrap();
+    assert!(matches!(
+        Geometry::new(sp2.clone(), vec![foreign_place], ff_limits()),
+        Err(Error::InvalidCurveGeometry { .. })
+    ));
+    // Place in supp(G)
+    assert!(matches!(
+        Geometry::new(
+            sp2.clone(),
+            vec![p_inf.as_rational().unwrap(), fin_p1[0].clone()],
+            ff_limits()
+        ),
+        Err(Error::InvalidCurveGeometry { .. })
+    ));
+    // Duplicate places
+    assert!(matches!(
+        Geometry::new(
+            sp2.clone(),
+            vec![fin_p1[0].clone(), fin_p1[0].clone(), fin_p1[1].clone()],
+            ff_limits()
+        ),
+        Err(Error::InvalidCurveGeometry { .. })
+    ));
+    // dim L(G) == 0 (negative degree divisor G = -P_inf)
+    let sp0 = p1
+        .riemann_roch_space(&Divisor::from_place(p_inf.clone(), -1), ff_limits())
+        .unwrap();
+    assert!(matches!(
+        Geometry::new(sp0, fin_p1.clone(), ff_limits()),
+        Err(Error::InvalidCurveGeometry { .. })
+    ));
+    // n < k (3 basis functions, only 2 places)
+    assert!(matches!(
+        Geometry::new(sp2, vec![fin_p1[0].clone(), fin_p1[1].clone()], ff_limits()),
+        Err(Error::InvalidCurveGeometry { .. })
+    ));
+    // deg(G) >= n with non-injective evaluation: on P^1(F_5), G = 5 P_inf (k = 6) vs n = 5? Wait:
+    // use elliptic E/F_3 (genus 1, 6 rational places): G = 5 P_inf has deg(G) = 5, k = 5;
+    // pick n = 5 finite places on E/F_3 where L(5 P_inf) has a nonzero function vanishing on all 5?
+    // Even simpler: on P^1(F_3), deg(G) = 3 (k = 4) -> n = 4 places: on P^1, k = deg+1 so deg < n when k <= n.
+    // On Hermitian GF(4) (g = 1, 8 finite places), G = 8 P_inf has deg(G) = 8, k = 8, n = 8:
+    // since x^4 - x vanishes at all 8 finite places (and x^4 - x in L(8 P_inf) because v_inf(x) = -2 => v_inf(x^4) = -8!),
+    // evaluation on all 8 finite places has rank 7 < 8 = k!
+    let h4 = curves::hermitian::<Gf4>(ff_limits()).unwrap().into_field();
+    let h_inf = h4.infinite_places()[0].clone();
+    let h_fin: Vec<_> = h4
+        .rational_places(ff_limits())
+        .unwrap()
+        .into_iter()
+        .filter(|p| p.key() != h_inf.key())
+        .collect();
+    let sp_noninj = h4
+        .riemann_roch_space(&Divisor::from_place(h_inf.clone(), 8), ff_limits())
+        .unwrap();
+    assert_eq!(sp_noninj.dimension(), 8);
+    assert!(matches!(
+        Geometry::new(sp_noninj, h_fin.clone(), ff_limits()),
+        Err(Error::InvalidCurveGeometry { .. })
+    ));
+
+    // 2. select_anchor branches 2a (infinite place outside D) and 2b (small-x fibre probe):
+    //    Use P^1(F_3) with G = Q2 (degree-2 closed place over x^2 + 1, so supp(G) has NO rational places).
+    let p1_3 = funcfield::field::FunctionField::from(
+        funcfield::field::RationalField::<Fp3>::new().unwrap(),
+    );
+    let p_inf3 = p1_3.infinite_places()[0].clone();
+    let p_inf3_rat = p_inf3.as_rational().unwrap();
+    let fin3: Vec<_> = p1_3
+        .rational_places(ff_limits())
+        .unwrap()
+        .into_iter()
+        .filter(|p| p.key() != p_inf3.key())
+        .collect();
+    let irred3 = poly_u64::<Fp3>(&[1, 0, 1]);
+    let q2 = p1_3
+        .places_over(&irred3, ff_limits())
+        .unwrap()
+        .pop()
+        .unwrap();
+    let sp_q2 = p1_3
+        .riemann_roch_space(&Divisor::from_place(q2, 1), ff_limits())
+        .unwrap();
+
+    // 2a: D = 3 finite places (omits P_inf -> select_anchor picks P_inf outside D!)
+    let geom_2a = Geometry::new(sp_q2.clone(), fin3.clone(), ff_limits()).unwrap();
+    assert_eq!(geom_2a.genus(), 0);
+    assert_eq!(geom_2a.divisor_degree(), 2);
+    assert_eq!(geom_2a.designed_distance(), 1);
+    let _interp_2a = Interpolator::new(geom_2a, Bounds::new(2, 6), 2, limits, ff_limits()).unwrap();
+
+    // 2b: D = [P_inf, fin3[0], fin3[1]] (includes P_inf, omits fin3[2] -> small-x fibre probe picks fin3[2]!)
+    let d_2b = vec![p_inf3_rat, fin3[0].clone(), fin3[1].clone()];
+    let geom_2b = Geometry::new(sp_q2, d_2b, ff_limits()).unwrap();
+    let _interp_2b = Interpolator::new(geom_2b, Bounds::new(2, 6), 2, limits, ff_limits()).unwrap();
+
+    // 3. check_curve_scratch_budget ResourceLimit on Interpolator & GsDecoder + HardParams errors.
+    let sp_h = h4
+        .riemann_roch_space(&Divisor::from_place(h_inf, 3), ff_limits())
+        .unwrap();
+    let geom_h = Geometry::new(sp_h, h_fin, ff_limits()).unwrap();
+    let tiny_scratch = Limits::new(16, 32, 16_384, 32_000_000, 16, 500_000, 64);
+    assert!(matches!(
+        Interpolator::new(
+            geom_h.clone(),
+            Bounds::new(3, 12),
+            2,
+            tiny_scratch,
+            ff_limits()
+        ),
+        Err(Error::ResourceLimit {
+            resource: "scratch_bytes",
+            ..
+        })
+    ));
+    let p_h = HardParams::search(&geom_h, 2, limits).unwrap();
+    assert!(matches!(
+        GsDecoder::new(geom_h.clone(), p_h, tiny_scratch, ff_limits()),
+        Err(Error::ResourceLimit {
+            resource: "scratch_bytes",
+            ..
+        })
+    ));
+
+    // HardParams::new rejection guards + Bounds::for_cost degree-zero path
+    let b_deg0 = Bounds::for_cost(1, 0, 5, 4).unwrap();
+    assert!(b_deg0.guaranteed_dimension(1, 0).unwrap() > 5);
+    assert!(matches!(
+        HardParams::new(&geom_h, 2, limits.max_multiplicity() + 1, 2, 8, limits),
+        Err(Error::ResourceLimit {
+            resource: "multiplicity",
+            ..
+        })
+    ));
+    assert!(matches!(
+        HardParams::new(&geom_h, 2, 1, limits.max_y_degree() + 1, 8, limits),
+        Err(Error::ResourceLimit {
+            resource: "y_degree",
+            ..
+        })
+    ));
+    assert!(matches!(
+        HardParams::new(&geom_h, 2, 0, 2, 8, limits),
+        Err(Error::InsufficientAgreement { .. })
+    ));
+    assert!(matches!(
+        HardParams::new(&geom_h, 2, 2, 1, 2, limits),
+        Err(Error::InsufficientInterpolationSpace { .. })
+    ));
+    assert!(matches!(
+        HardParams::new(&geom_h, 2, 1, 4, 20, limits),
+        Err(Error::InsufficientAgreement { .. })
+    ));
+
+    // 4. KvDecoder error paths: NoInformation (uniform), InvalidReliability (NaN), ImpossibleRow (-inf).
+    let kv_cfg = Config::new(3, Budget::Cost(10), Assignment::Greedy);
+    let kv = KvDecoder::new(geom_h.clone(), kv_cfg, limits, ff_limits()).unwrap();
+    let mut kws = kv.workspace().unwrap();
+    let mut kout = kv.candidate_list().unwrap();
+
+    // All-uniform -> NoInformation
+    let unif = vec![0.0_f32; 8 * 4];
+    let slab_unif = QarySlab::<Gf4>::from_log_likelihoods(&unif).unwrap();
+    assert_eq!(
+        kv.decode_into(slab_unif.as_view(), &mut kws, &mut kout),
+        Err(Error::NoInformation)
+    );
+
+    // Unsatisfiable budget (max_mult=1 via limits, n=8, q=4 => max realizable sum = 32 < 999)
+    let lim_m1 = Limits::new(1, 32, 16_384, 32_000_000, 64_000_000, 500_000, 64);
+    let kv_over = KvDecoder::new(
+        geom_h,
+        Config::new(3, Budget::Sum(999), Assignment::Greedy),
+        lim_m1,
+        ff_limits(),
+    )
+    .unwrap();
+    let mut kws_over = kv_over.workspace().unwrap();
+    let mut ll_ok = vec![-4.0_f32; 8 * 4];
+    for i in 0..8 {
+        ll_ok[i * 4] = 0.0;
+    }
+    let slab_ok = QarySlab::<Gf4>::from_log_likelihoods(&ll_ok).unwrap();
+    assert!(matches!(
+        kv_over.decode_into(slab_ok.as_view(), &mut kws_over, &mut kout),
+        Err(Error::UnsatisfiedAssignmentBudget { .. })
+    ));
+}

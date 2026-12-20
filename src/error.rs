@@ -476,3 +476,162 @@ mod curve_error_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod conversion_tests {
+    use poly_ring::{
+        AlekhnovichError, AllocationError, ArbitraryDomainError, RemainderError,
+        ResourceLimitError, RothRuckensteinError,
+    };
+    use polymat::{MatrixError, ReduceError};
+    use softmetric::MetricError;
+
+    use super::Error;
+
+    #[test]
+    fn maps_upstream_allocation_and_matrix_errors() {
+        let alloc_small = AllocationError {
+            context: "poly",
+            elements: 8,
+            element_size: 4,
+        };
+        assert_eq!(Error::from(alloc_small), Error::ReserveFailed { bytes: 32 });
+
+        let overflow_alloc = AllocationError {
+            context: "huge",
+            elements: usize::MAX,
+            element_size: 2,
+        };
+        assert_eq!(
+            Error::from(overflow_alloc),
+            Error::GeometryOverflow { resource: "huge" }
+        );
+
+        assert_eq!(
+            Error::from(RemainderError::Allocation(alloc_small)),
+            Error::ReserveFailed { bytes: 32 }
+        );
+        assert_eq!(
+            Error::from(ArbitraryDomainError::Allocation(alloc_small)),
+            Error::ReserveFailed { bytes: 32 }
+        );
+
+        assert_eq!(
+            Error::from_matrix_error(&MatrixError::GeometryOverflow { context: "dims" }, 4, 8),
+            Error::GeometryOverflow { resource: "dims" }
+        );
+        assert_eq!(
+            Error::from_matrix_error(&MatrixError::AllocationFailed { entries: 6 }, 4, 8),
+            Error::ReserveFailed { bytes: 48 }
+        );
+        assert_eq!(
+            Error::from_matrix_error(
+                &MatrixError::AllocationFailed {
+                    entries: usize::MAX
+                },
+                4,
+                8
+            ),
+            Error::GeometryOverflow {
+                resource: "matrix workspace"
+            }
+        );
+        assert_eq!(
+            Error::from_matrix_error(&MatrixError::Polynomial(alloc_small), 4, 8),
+            Error::ReserveFailed { bytes: 32 }
+        );
+        assert_eq!(
+            Error::from_matrix_error(
+                &MatrixError::Reduction(ReduceError::AllocationFailed { entries: 4 }),
+                4,
+                8,
+            ),
+            Error::ReserveFailed {
+                bytes: 4 * 4usize.max(core::mem::size_of::<Option<usize>>()),
+            }
+        );
+        assert_eq!(
+            Error::from_matrix_error(
+                &MatrixError::Reduction(ReduceError::AllocationFailed {
+                    entries: usize::MAX,
+                }),
+                4,
+                8,
+            ),
+            Error::GeometryOverflow {
+                resource: "module reduction schedule"
+            }
+        );
+    }
+
+    #[test]
+    fn maps_upstream_metric_and_root_errors() {
+        let alloc_small = AllocationError {
+            context: "poly",
+            elements: 8,
+            element_size: 4,
+        };
+        assert_eq!(
+            Error::from_metric_error(&MetricError::InvalidReliability { row: 2, index: 1 }),
+            Error::InvalidReliability { coordinate: 2 }
+        );
+        assert_eq!(
+            Error::from_metric_error(&MetricError::ImpossibleRow { row: 3 }),
+            Error::ImpossibleRow { coordinate: 3 }
+        );
+        assert_eq!(
+            Error::from_metric_error(&MetricError::UnnormalizedRow { row: 5 }),
+            Error::InvalidReliability { coordinate: 5 }
+        );
+
+        assert_eq!(
+            Error::from_roth_ruckenstein(RothRuckensteinError::Allocation(alloc_small)),
+            Error::ReserveFailed { bytes: 32 }
+        );
+        for (raw, expected) in [
+            ("rr work item queue", "root work items"),
+            ("rr output root count", "output roots"),
+            ("rr scratch workspace", "root extraction scratch bytes"),
+            (
+                "rr coefficient buffer",
+                "root extraction intermediate coefficients",
+            ),
+            (
+                "rr families table",
+                "root extraction intermediate coefficients",
+            ),
+            ("rr mystery limit", "root extraction resource"),
+        ] {
+            let lim = ResourceLimitError {
+                resource: raw,
+                required: 9,
+                limit: 4,
+            };
+            assert_eq!(
+                Error::from_roth_ruckenstein(RothRuckensteinError::ResourceLimit(lim)),
+                Error::ResourceLimit {
+                    resource: expected,
+                    required: 9,
+                    limit: 4,
+                }
+            );
+        }
+
+        assert_eq!(
+            Error::from_alekhnovich(AlekhnovichError::Allocation(alloc_small)),
+            Error::ReserveFailed { bytes: 32 }
+        );
+        assert_eq!(
+            Error::from_alekhnovich(AlekhnovichError::ResourceLimit(ResourceLimitError {
+                resource: "scratch",
+                required: 12,
+                limit: 8,
+            })),
+            Error::ResourceLimit {
+                resource: "root extraction scratch bytes",
+                required: 12,
+                limit: 8,
+            }
+        );
+    }
+}
