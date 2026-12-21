@@ -21,10 +21,15 @@ use crate::list::Metrics;
 #[derive(Debug)]
 pub(crate) struct WorkspaceCore<F: FieldBuffer> {
     pub(crate) ple: Option<Ple<F>>,
-    pub(crate) rref: Option<Matrix<F>>,
+    pub(crate) fill_mat: Option<Matrix<F>>,
+    pub(crate) ple_cap_rows: usize,
+    pub(crate) ple_cap_cols: usize,
     pub(crate) active_cols_map: Vec<usize>,
+    pub(crate) active_col_y: Vec<usize>,
     pub(crate) full_coeffs: Vec<Elem<F>>,
+    pub(crate) kernel_vec: Vec<Elem<F>>,
     pub(crate) y_powers: Vec<Elem<F>>,
+    pub(crate) row_y_weights: Vec<Elem<F>>,
 
     pub(crate) curr_polys: Vec<Elem<F>>,
     pub(crate) next_polys: Vec<Elem<F>>,
@@ -57,9 +62,14 @@ pub struct Workspace<F: FieldBuffer> {
 
 pub(crate) struct SolverParts<'a, F: FieldBuffer> {
     pub(crate) ple: &'a mut Ple<F>,
-    pub(crate) rref: &'a mut Matrix<F>,
+    pub(crate) fill_mat: &'a mut Matrix<F>,
+    pub(crate) ple_cap_rows: usize,
+    pub(crate) ple_cap_cols: usize,
     pub(crate) active_map: &'a [usize],
+    pub(crate) active_col_y: &'a [usize],
     pub(crate) y_powers: &'a mut [Elem<F>],
+    pub(crate) row_y_weights: &'a mut [Elem<F>],
+    pub(crate) kernel_vec: &'a mut [Elem<F>],
     pub(crate) full_coeffs: &'a mut [Elem<F>],
 }
 
@@ -72,10 +82,15 @@ impl<F: FieldBuffer> WorkspaceCore<F> {
     const fn empty() -> Self {
         Self {
             ple: None,
-            rref: None,
+            fill_mat: None,
+            ple_cap_rows: 0,
+            ple_cap_cols: 0,
             active_cols_map: Vec::new(),
+            active_col_y: Vec::new(),
             full_coeffs: Vec::new(),
+            kernel_vec: Vec::new(),
             y_powers: Vec::new(),
+            row_y_weights: Vec::new(),
             curr_polys: Vec::new(),
             next_polys: Vec::new(),
             curr_coords: Vec::new(),
@@ -106,6 +121,11 @@ impl<F: FieldBuffer> WorkspaceCore<F> {
             total_cols,
             "curve active columns",
         )?;
+        reserve_exact_if_needed(
+            &mut self.active_col_y,
+            total_cols,
+            "curve active column y powers",
+        )?;
         ensure_len_copy(
             &mut self.full_coeffs,
             total_cols,
@@ -113,10 +133,22 @@ impl<F: FieldBuffer> WorkspaceCore<F> {
             "curve interpolant coefficients",
         )?;
         ensure_len_copy(
+            &mut self.kernel_vec,
+            total_cols,
+            Elem::<F>::ZERO,
+            "curve kernel vector",
+        )?;
+        ensure_len_copy(
             &mut self.y_powers,
             max_y_degree + 1,
             Elem::<F>::ZERO,
             "curve Hasse symbol powers",
+        )?;
+        ensure_len_copy(
+            &mut self.row_y_weights,
+            max_y_degree + 1,
+            Elem::<F>::ZERO,
+            "curve Hasse row weights",
         )?;
         Ok(())
     }
@@ -125,41 +157,41 @@ impl<F: FieldBuffer> WorkspaceCore<F> {
         &mut self,
         min_rows: usize,
         min_cols: usize,
-        target_cols: usize,
     ) -> Result<(), Error> {
-        let needs_alloc = match (&self.ple, &self.rref) {
-            (Some(ple), Some(rref)) => {
-                ple.rows() < min_rows
-                    || ple.cols() < min_cols
-                    || rref.rows() != ple.rows()
-                    || rref.cols() != ple.cols()
-            }
-            _ => true,
-        };
+        let needs_alloc = self.ple.is_none()
+            || self.fill_mat.is_none()
+            || self.ple_cap_rows < min_rows
+            || self.ple_cap_cols < min_cols;
         if needs_alloc {
-            let rows = self
-                .ple
-                .as_ref()
-                .map_or(min_rows, |p| p.rows().max(min_rows));
-            let cols = self.ple.as_ref().map_or(target_cols.max(min_cols), |p| {
-                p.cols().max(target_cols).max(min_cols)
-            });
+            let rows = self.ple_cap_rows.max(min_rows);
+            let cols = self.ple_cap_cols.max(min_cols);
             let mat = Matrix::<F>::zeros(rows, cols)
                 .map_err(|e| Error::from_gfm_capacity(e, "curve interpolation PLE matrix"))?;
-            let rref = Matrix::<F>::zeros(rows, cols)
-                .map_err(|e| Error::from_gfm_capacity(e, "curve interpolation RREF matrix"))?;
+            let fill_mat = Matrix::<F>::zeros(rows, cols)
+                .map_err(|e| Error::from_gfm_capacity(e, "curve interpolation staging matrix"))?;
             self.ple = Some(Ple::decompose(mat));
-            self.rref = Some(rref);
+            self.fill_mat = Some(fill_mat);
+            self.ple_cap_rows = rows;
+            self.ple_cap_cols = cols;
         }
         Ok(())
     }
 
-    pub(crate) fn solver_parts_mut(&mut self, y_len: usize) -> SolverParts<'_, F> {
+    pub(crate) fn solver_parts_mut(
+        &mut self,
+        y_len: usize,
+        cols_used: usize,
+    ) -> SolverParts<'_, F> {
         SolverParts {
             ple: self.ple.as_mut().expect("PLE initialized"),
-            rref: self.rref.as_mut().expect("RREF initialized"),
-            active_map: &self.active_cols_map,
+            fill_mat: self.fill_mat.as_mut().expect("staging matrix initialized"),
+            ple_cap_rows: self.ple_cap_rows,
+            ple_cap_cols: self.ple_cap_cols,
+            active_map: &self.active_cols_map[..cols_used],
+            active_col_y: &self.active_col_y[..cols_used],
             y_powers: &mut self.y_powers[..y_len],
+            row_y_weights: &mut self.row_y_weights[..y_len],
+            kernel_vec: &mut self.kernel_vec[..cols_used],
             full_coeffs: &mut self.full_coeffs,
         }
     }
@@ -246,7 +278,8 @@ impl<F: FieldBuffer> Workspace<F> {
         let mut core = WorkspaceCore::empty();
         core.ensure_interpolation_buffers(total_cols, max_y_degree)?;
         if max_rows > 0 && total_cols > 0 {
-            core.ensure_ple_shape(max_rows, total_cols, total_cols)?;
+            let max_cols = max_rows.saturating_add(1).min(total_cols);
+            core.ensure_ple_shape(max_rows, max_cols)?;
         }
         Ok(Self {
             core,
@@ -310,11 +343,12 @@ pub(crate) fn check_curve_scratch_budget<F: FieldBuffer>(
     include_root_frontier: bool,
     limits: crate::params::Limits,
 ) -> Result<(), Error> {
-    let ple_elems = checked_mul(max_rows, total_cols, "curve PLE matrix")?;
+    let max_cols = max_rows.saturating_add(1).min(total_cols);
+    let ple_elems = checked_mul(max_rows, max_cols, "curve PLE matrix")?;
     let solver_bytes = checked_mul(
-        checked_mul(ple_elems, 2, "curve PLE and RREF matrices")?,
+        checked_mul(ple_elems, 2, "curve PLE and staging matrices")?,
         F::BYTES,
-        "curve PLE and RREF matrices",
+        "curve PLE and staging matrices",
     )?;
     let root_bytes = if include_root_frontier {
         let cap_nodes = max_y_degree.max(1);

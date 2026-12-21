@@ -84,8 +84,8 @@ caller output.
 ## Feature Matrix
 
 `Cargo.toml` dependencies use SemVer caret floors (`fgf`, `butterfly-fft`,
-`poly-ring`, `polymat`, `softmetric`; optional `rayon`, `gfm`, git-tagged
-`funcfield`; dev-only `wchannel` tag, `gfm`, `criterion`) per `U4`.
+`poly-ring`, `polymat`, `softmetric`; optional `rayon`, `gfm`, `funcfield`;
+dev-only `wchannel` tag, `gfm`, `criterion`) per `U4`.
 
 | Feature | Effect |
 | --- | --- |

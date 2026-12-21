@@ -9,7 +9,6 @@ use fgf::{Elem, FieldBuffer, FieldElem};
 use funcfield::divisor::Divisor;
 use funcfield::function::Function;
 use funcfield::space::{Coordinates, RiemannRochSpace};
-use poly_ring::poly::binomial;
 
 use crate::curve::filtration::{PreparedFiltration, SolvedInterpolant};
 use crate::curve::workspace::reserve_exact_if_needed;
@@ -250,7 +249,7 @@ impl<F: FieldBuffer> Interpolant<F> {
                             if c.is_zero() || col.y_power < v {
                                 continue;
                             }
-                            let binom = binomial::<F>(col.y_power, v);
+                            let binom = filtration.binom(col.y_power, v);
                             if binom.is_zero() {
                                 continue;
                             }
