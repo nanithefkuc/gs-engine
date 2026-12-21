@@ -250,6 +250,88 @@ pub(crate) fn interpolate_uniform_module_into<F: FieldBuffer>(
     );
 
     let l = bounds.y_degree();
+    let max_r_pow = multiplicity.min(l);
+    let max_r_plus_1 = checked_add(max_r_pow, 1, "uniform module R powers")?;
+    ensure_poly_vec(
+        &mut scratch.neg_r_powers,
+        max_r_plus_1,
+        "uniform module R powers",
+    )?;
+    if max_r_pow >= 1 {
+        geometry.interpolate_into(received, geom_scratch, &mut scratch.neg_r_powers[1])?;
+        scratch.neg_r_powers[1].negate_assign();
+    }
+    interpolate_uniform_module_core(
+        geometry.points(),
+        received,
+        geometry.vanishing(),
+        multiplicity,
+        bounds,
+        scratch,
+        output_rows,
+    )
+}
+
+/// Uniform Lee–O'Sullivan module interpolation over a precomputed vanishing
+/// polynomial and received-word interpolant (used by erasure-punctured GS).
+#[allow(clippy::too_many_arguments)]
+#[track_caller]
+pub(crate) fn interpolate_uniform_module_raw_into<F: FieldBuffer>(
+    points: &[Elem<F>],
+    received: &[Elem<F>],
+    vanishing: &Polynomial<F>,
+    r_poly: &Polynomial<F>,
+    multiplicity: usize,
+    bounds: InterpolationBounds,
+    scratch: &mut ModuleScratch<F>,
+    output_rows: &mut Vec<Polynomial<F>>,
+) -> Result<usize, Error> {
+    let n = points.len();
+    assert_eq!(
+        received.len(),
+        n,
+        "interpolate_uniform_module_raw_into: received length {} does not match points length {n}",
+        received.len()
+    );
+    assert!(
+        n > 0,
+        "interpolate_uniform_module_raw_into: evaluation domain must be non-empty"
+    );
+
+    let max_r_pow = multiplicity.min(bounds.y_degree());
+    let max_r_plus_1 = checked_add(max_r_pow, 1, "uniform module R powers")?;
+    ensure_poly_vec(
+        &mut scratch.neg_r_powers,
+        max_r_plus_1,
+        "uniform module R powers",
+    )?;
+    if max_r_pow >= 1 {
+        scratch.neg_r_powers[1].assign_packed(r_poly.as_packed())?;
+        scratch.neg_r_powers[1].negate_assign();
+    }
+    interpolate_uniform_module_core(
+        points,
+        received,
+        vanishing,
+        multiplicity,
+        bounds,
+        scratch,
+        output_rows,
+    )
+}
+
+/// Shared body after `scratch.neg_r_powers[1]` holds `-R(X)` (when `min(s, l) >= 1`).
+fn interpolate_uniform_module_core<F: FieldBuffer>(
+    points: &[Elem<F>],
+    received: &[Elem<F>],
+    vanishing: &Polynomial<F>,
+    multiplicity: usize,
+    bounds: InterpolationBounds,
+    scratch: &mut ModuleScratch<F>,
+    output_rows: &mut Vec<Polynomial<F>>,
+) -> Result<usize, Error> {
+    let n = points.len();
+    let l = bounds.y_degree();
     let w = bounds.y_weight();
     let dim = checked_add(l, 1, "interpolation module dimension")?;
     let constraints = checked_mul(
@@ -271,7 +353,6 @@ pub(crate) fn interpolate_uniform_module_into<F: FieldBuffer>(
 
     let s_plus_1 = checked_add(multiplicity, 1, "uniform module G powers")?;
     let max_r_pow = multiplicity.min(l);
-    let max_r_plus_1 = checked_add(max_r_pow, 1, "uniform module R powers")?;
 
     let ModuleScratch {
         mat,
@@ -285,17 +366,11 @@ pub(crate) fn interpolate_uniform_module_into<F: FieldBuffer>(
 
     prepare_shifts(shifts, dim, w)?;
     ensure_poly_vec(g_powers, s_plus_1, "uniform module G powers")?;
-    ensure_poly_vec(neg_r_powers, max_r_plus_1, "uniform module R powers")?;
 
     if multiplicity >= 1 {
-        g_powers[1].assign_packed(geometry.vanishing().as_packed())?;
+        g_powers[1].assign_packed(vanishing.as_packed())?;
     }
     fill_powers_from_one(g_powers, multiplicity)?;
-
-    if max_r_pow >= 1 {
-        geometry.interpolate_into(received, geom_scratch, &mut neg_r_powers[1])?;
-        neg_r_powers[1].negate_assign();
-    }
     fill_powers_from_one(neg_r_powers, max_r_pow)?;
 
     let matrix_ref = prepare_matrix(mat, dim)?;
@@ -320,7 +395,7 @@ pub(crate) fn interpolate_uniform_module_into<F: FieldBuffer>(
     debug_assert!(
         crate::interpolation::verify::verify_hasse_uniform(
             output_rows,
-            geometry.points(),
+            points,
             received,
             multiplicity
         )

@@ -14,13 +14,35 @@ use crate::kv::{Assignment, AssignmentReport, Budget, Config, SparseView, Unifor
 use crate::params::Limits;
 
 #[derive(Clone, Copy, Debug)]
+enum CursorSource {
+    BgGroup(usize),
+    DenseRow(usize),
+}
+
+#[derive(Clone, Copy, Debug)]
+enum DenseRowStage {
+    ReadySecond { sym: usize, prob: f32 },
+    NeedSort,
+    Sorted { cursor: usize, end: usize },
+}
+
+#[derive(Clone, Copy, Debug)]
+struct DenseRowState {
+    coord: usize,
+    first_sym: usize,
+    second_sym: usize,
+    remaining: usize,
+    stage: DenseRowStage,
+}
+
+#[derive(Clone, Copy, Debug)]
 struct CandidateEntry<F: FieldBuffer> {
     coord: usize,
     sym_idx: u128,
     symbol: Elem<F>,
     prob: f32,
     mult: usize,
-    bg_group: Option<usize>,
+    cursor: Option<CursorSource>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -60,6 +82,8 @@ pub(crate) struct AssignmentScratch<F: FieldBuffer> {
     pivots: Vec<ProportionalPivot>,
     entry_bounds: Vec<(usize, usize)>,
     group_bounds: Vec<(usize, usize)>,
+    dense_rows: Vec<DenseRowState>,
+    dense_sorted: Vec<(usize, f32)>,
 }
 
 impl<F: FieldBuffer> AssignmentScratch<F> {
@@ -75,6 +99,8 @@ impl<F: FieldBuffer> AssignmentScratch<F> {
             pivots: Vec::new(),
             entry_bounds: Vec::new(),
             group_bounds: Vec::new(),
+            dense_rows: Vec::new(),
+            dense_sorted: Vec::new(),
         }
     }
 
@@ -86,6 +112,8 @@ impl<F: FieldBuffer> AssignmentScratch<F> {
         self.pivots.clear();
         self.entry_bounds.clear();
         self.group_bounds.clear();
+        self.dense_rows.clear();
+        self.dense_sorted.clear();
     }
 }
 
@@ -100,8 +128,13 @@ pub(crate) fn assign_dense_into<F: FieldBuffer>(
 ) -> Result<AssignmentReport, Error> {
     scratch.reset();
     let rows = input.rows();
-    collect_dense(input, config, scratch)?;
-    finish_assignment(rows, config, limits, scratch, output)
+    if config.assignment() == Assignment::Greedy {
+        collect_dense_greedy(input, config, scratch)?;
+        finish_assignment(rows, config, limits, Some(input), scratch, output)
+    } else {
+        collect_dense(input, config, scratch)?;
+        finish_assignment(rows, config, limits, None, scratch, output)
+    }
 }
 
 /// Assign multiplicities from [`SparseView`] into `output`, preserving allocations on warm calls.
@@ -116,7 +149,7 @@ pub(crate) fn assign_sparse_into<F: FieldBuffer>(
     scratch.reset();
     let rows = input.rows();
     collect_sparse(input, config, scratch)?;
-    finish_assignment(rows, config, limits, scratch, output)
+    finish_assignment(rows, config, limits, None, scratch, output)
 }
 
 /// Compute summary statistics for an explicit validated [`MatrixView`].
@@ -150,6 +183,7 @@ fn finish_assignment<F: FieldBuffer>(
     rows: usize,
     config: Config,
     limits: Limits,
+    dense_input: Option<QaryView<'_, F>>,
     scratch: &mut AssignmentScratch<F>,
     output: &mut MultiplicityMatrix<F>,
 ) -> Result<AssignmentReport, Error> {
@@ -159,7 +193,7 @@ fn finish_assignment<F: FieldBuffer>(
         (0usize, 0usize)
     } else {
         match config.assignment() {
-            Assignment::Greedy => run_greedy(budget, limits, scratch)?,
+            Assignment::Greedy => run_greedy(budget, limits, dense_input, scratch)?,
             Assignment::Proportional => run_proportional(rows, budget, limits, scratch, false)?,
             Assignment::ProportionalFill => run_proportional(rows, budget, limits, scratch, true)?,
         }
@@ -199,6 +233,90 @@ fn validate_final_budget_and_limits(
     }
 }
 
+fn collect_dense_greedy<F: FieldBuffer>(
+    input: QaryView<'_, F>,
+    config: Config,
+    scratch: &mut AssignmentScratch<F>,
+) -> Result<(), Error> {
+    let rows = input.rows();
+    let order = input.order();
+    ensure_vec_capacity(&mut scratch.probs, order, "assignment probability row")?;
+    scratch.probs.resize(order, 0.0);
+
+    let keep_cap = config.retained_symbols().unwrap_or(order);
+    let mut informative_rows = 0usize;
+    for coord in 0..rows {
+        let msg = input.row(coord).expect("coord < rows");
+        #[allow(clippy::float_cmp)]
+        let is_uniform = msg.as_slice().iter().all(|&ll| ll == 0.0);
+        if is_uniform && config.uniform_rows() == UniformRowPolicy::Erase {
+            continue;
+        }
+        informative_rows += 1;
+        msg.probabilities_into(&mut scratch.probs[..order]);
+
+        let mut best_sym = 0usize;
+        let mut best_prob = 0.0_f32;
+        let mut second_sym = 0usize;
+        let mut second_prob = 0.0_f32;
+        for (sym_idx, &prob) in scratch.probs[..order].iter().enumerate() {
+            if prob > best_prob {
+                second_sym = best_sym;
+                second_prob = best_prob;
+                best_sym = sym_idx;
+                best_prob = prob;
+            } else if prob > second_prob {
+                second_sym = sym_idx;
+                second_prob = prob;
+            }
+        }
+        if best_prob <= 0.0 {
+            continue;
+        }
+
+        let cursor = if second_prob > 0.0 && keep_cap > 1 {
+            let row_idx = scratch.dense_rows.len();
+            try_push(
+                &mut scratch.dense_rows,
+                DenseRowState {
+                    coord,
+                    first_sym: best_sym,
+                    second_sym,
+                    remaining: keep_cap - 1,
+                    stage: DenseRowStage::ReadySecond {
+                        sym: second_sym,
+                        prob: second_prob,
+                    },
+                },
+                "assignment dense rows",
+            )?;
+            Some(CursorSource::DenseRow(row_idx))
+        } else {
+            None
+        };
+
+        let sym_u128 = u128::try_from(best_sym).expect("usize fits u128");
+        let symbol = Elem::<F>::from_index(sym_u128).expect("index fits field order");
+        try_push(
+            &mut scratch.entries,
+            CandidateEntry {
+                coord,
+                sym_idx: sym_u128,
+                symbol,
+                prob: best_prob,
+                mult: 0,
+                cursor,
+            },
+            "assignment candidates",
+        )?;
+    }
+
+    if informative_rows == 0 && config.uniform_rows() == UniformRowPolicy::Erase {
+        return Err(Error::NoInformation);
+    }
+    Ok(())
+}
+
 fn collect_dense<F: FieldBuffer>(
     input: QaryView<'_, F>,
     config: Config,
@@ -233,7 +351,7 @@ fn collect_dense<F: FieldBuffer>(
                         symbol,
                         prob,
                         mult: 0,
-                        bg_group: None,
+                        cursor: None,
                     },
                     "assignment candidates",
                 )?;
@@ -281,7 +399,7 @@ fn collect_sparse<F: FieldBuffer>(
                             symbol: item.symbol,
                             prob,
                             mult: 0,
-                            bg_group: None,
+                            cursor: None,
                         },
                         "assignment candidates",
                     )?;
@@ -360,6 +478,7 @@ fn apply_retained_cap<F: FieldBuffer>(
 fn run_greedy<F: FieldBuffer>(
     budget: Budget,
     limits: Limits,
+    dense_input: Option<QaryView<'_, F>>,
     scratch: &mut AssignmentScratch<F>,
 ) -> Result<(usize, usize), Error> {
     if limits.max_multiplicity() == 0 {
@@ -368,7 +487,14 @@ fn run_greedy<F: FieldBuffer>(
     seed_background_cursors(scratch)?;
     let mut total_sum = 0usize;
     let mut total_cost = 0usize;
-    run_greedy_loop(budget, limits, scratch, &mut total_sum, &mut total_cost)?;
+    run_greedy_loop(
+        budget,
+        limits,
+        dense_input,
+        scratch,
+        &mut total_sum,
+        &mut total_cost,
+    )?;
     Ok((total_sum, total_cost))
 }
 
@@ -389,7 +515,7 @@ fn seed_background_cursors<F: FieldBuffer>(
                     symbol,
                     prob,
                     mult: 0,
-                    bg_group: Some(g_idx),
+                    cursor: Some(CursorSource::BgGroup(g_idx)),
                 },
                 "assignment candidates",
             )?;
@@ -421,6 +547,7 @@ fn next_omitted_symbol<F: FieldBuffer>(
 fn run_greedy_loop<F: FieldBuffer>(
     budget: Budget,
     limits: Limits,
+    dense_input: Option<QaryView<'_, F>>,
     scratch: &mut AssignmentScratch<F>,
     total_sum: &mut usize,
     total_cost: &mut usize,
@@ -464,7 +591,7 @@ fn run_greedy_loop<F: FieldBuffer>(
                 heap_sift_down(&scratch.entries, &mut scratch.heap, 0);
 
                 if *total_sum < target_sum {
-                    maybe_spawn_cursor(top_idx, scratch)?;
+                    maybe_spawn_cursor(top_idx, dense_input, scratch)?;
                 }
             }
         }
@@ -501,7 +628,7 @@ fn run_greedy_loop<F: FieldBuffer>(
                 heap_sift_down(&scratch.entries, &mut scratch.heap, 0);
 
                 if *total_cost < target_cost {
-                    maybe_spawn_cursor(top_idx, scratch)?;
+                    maybe_spawn_cursor(top_idx, dense_input, scratch)?;
                 }
             }
         }
@@ -512,33 +639,128 @@ fn run_greedy_loop<F: FieldBuffer>(
 
 fn maybe_spawn_cursor<F: FieldBuffer>(
     entry_idx: usize,
+    dense_input: Option<QaryView<'_, F>>,
     scratch: &mut AssignmentScratch<F>,
 ) -> Result<(), Error> {
-    let Some(g_idx) = scratch.entries[entry_idx].bg_group.take() else {
+    let Some(source) = scratch.entries[entry_idx].cursor.take() else {
         return Ok(());
     };
-    let coord = scratch.bg_groups[g_idx].coord;
-    let prob = scratch.bg_groups[g_idx].prob;
-    if let Some((sym_idx, symbol)) =
-        next_omitted_symbol::<F>(&mut scratch.bg_groups[g_idx], &scratch.explicit_indices)
-    {
-        let new_idx = scratch.entries.len();
-        try_push(
-            &mut scratch.entries,
-            CandidateEntry {
-                coord,
-                sym_idx,
-                symbol,
-                prob,
-                mult: 0,
-                bg_group: Some(g_idx),
-            },
-            "assignment candidates",
-        )?;
-        try_push(&mut scratch.heap, new_idx, "assignment heap")?;
-        let last = scratch.heap.len() - 1;
-        heap_sift_up(&scratch.entries, &mut scratch.heap, last);
+    match source {
+        CursorSource::BgGroup(g_idx) => {
+            let coord = scratch.bg_groups[g_idx].coord;
+            let prob = scratch.bg_groups[g_idx].prob;
+            if let Some((sym_idx, symbol)) =
+                next_omitted_symbol::<F>(&mut scratch.bg_groups[g_idx], &scratch.explicit_indices)
+            {
+                push_heap_entry(
+                    coord,
+                    sym_idx,
+                    symbol,
+                    prob,
+                    Some(CursorSource::BgGroup(g_idx)),
+                    scratch,
+                )?;
+            }
+        }
+        CursorSource::DenseRow(r_idx) => {
+            let coord = scratch.dense_rows[r_idx].coord;
+            let emitted = match scratch.dense_rows[r_idx].stage {
+                DenseRowStage::ReadySecond { sym, prob } => {
+                    scratch.dense_rows[r_idx].remaining -= 1;
+                    scratch.dense_rows[r_idx].stage = DenseRowStage::NeedSort;
+                    let keep = scratch.dense_rows[r_idx].remaining > 0;
+                    Some((sym, prob, keep))
+                }
+                DenseRowStage::NeedSort => {
+                    let input = dense_input.expect("dense row cursor requires dense input");
+                    let order = input.order();
+                    let first_sym = scratch.dense_rows[r_idx].first_sym;
+                    let second_sym = scratch.dense_rows[r_idx].second_sym;
+                    let remaining = scratch.dense_rows[r_idx].remaining;
+                    input
+                        .row(coord)
+                        .expect("coord < rows")
+                        .probabilities_into(&mut scratch.probs[..order]);
+                    let start = scratch.dense_sorted.len();
+                    for (sym_idx, &prob) in scratch.probs[..order].iter().enumerate() {
+                        if prob > 0.0 && sym_idx != first_sym && sym_idx != second_sym {
+                            try_push(
+                                &mut scratch.dense_sorted,
+                                (sym_idx, prob),
+                                "assignment dense sorted row",
+                            )?;
+                        }
+                    }
+                    scratch.dense_sorted[start..]
+                        .sort_unstable_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+                    if scratch.dense_sorted.len() - start > remaining {
+                        scratch.dense_sorted.truncate(start + remaining);
+                    }
+                    let end = scratch.dense_sorted.len();
+                    if start == end {
+                        scratch.dense_rows[r_idx].remaining = 0;
+                        scratch.dense_rows[r_idx].stage =
+                            DenseRowStage::Sorted { cursor: end, end };
+                        None
+                    } else {
+                        let (sym, prob) = scratch.dense_sorted[start];
+                        let next_cursor = start + 1;
+                        scratch.dense_rows[r_idx].remaining -= 1;
+                        scratch.dense_rows[r_idx].stage = DenseRowStage::Sorted {
+                            cursor: next_cursor,
+                            end,
+                        };
+                        let keep = next_cursor < end && scratch.dense_rows[r_idx].remaining > 0;
+                        Some((sym, prob, keep))
+                    }
+                }
+                DenseRowStage::Sorted { cursor, end } => {
+                    let (sym, prob) = scratch.dense_sorted[cursor];
+                    let next_cursor = cursor + 1;
+                    scratch.dense_rows[r_idx].remaining -= 1;
+                    scratch.dense_rows[r_idx].stage = DenseRowStage::Sorted {
+                        cursor: next_cursor,
+                        end,
+                    };
+                    let keep = next_cursor < end && scratch.dense_rows[r_idx].remaining > 0;
+                    Some((sym, prob, keep))
+                }
+            };
+            if let Some((sym_idx, prob, keep)) = emitted {
+                let sym_u128 = u128::try_from(sym_idx).expect("usize fits u128");
+                let symbol = Elem::<F>::from_index(sym_u128).expect("index fits field order");
+                let next_source = keep.then_some(CursorSource::DenseRow(r_idx));
+                push_heap_entry(coord, sym_u128, symbol, prob, next_source, scratch)?;
+            }
+        }
     }
+    Ok(())
+}
+
+fn push_heap_entry<F: FieldBuffer>(
+    coord: usize,
+    sym_idx: u128,
+    symbol: Elem<F>,
+    prob: f32,
+    cursor: Option<CursorSource>,
+    scratch: &mut AssignmentScratch<F>,
+) -> Result<(), Error> {
+    let new_idx = scratch.entries.len();
+    try_push(
+        &mut scratch.entries,
+        CandidateEntry {
+            coord,
+            sym_idx,
+            symbol,
+            prob,
+            mult: 0,
+            cursor,
+        },
+        "assignment candidates",
+    )?;
+    try_push(&mut scratch.heap, new_idx, "assignment heap")?;
+    let last = scratch.heap.len() - 1;
+    heap_sift_up(&scratch.entries, &mut scratch.heap, last);
     Ok(())
 }
 
@@ -607,7 +829,14 @@ fn run_proportional<F: FieldBuffer>(
 
     if fill_residual && budget_has_headroom(budget, total_sum, total_cost) {
         seed_background_cursors(scratch)?;
-        run_greedy_loop(budget, limits, scratch, &mut total_sum, &mut total_cost)?;
+        run_greedy_loop(
+            budget,
+            limits,
+            None,
+            scratch,
+            &mut total_sum,
+            &mut total_cost,
+        )?;
     }
 
     Ok((total_sum, total_cost))
@@ -838,7 +1067,7 @@ fn apply_row_ties<F: FieldBuffer>(
                     symbol,
                     prob,
                     mult: 1,
-                    bg_group: None,
+                    cursor: None,
                 },
                 "assignment candidates",
             )?;
@@ -937,7 +1166,7 @@ fn materialize_background_group<F: FieldBuffer>(
                 symbol,
                 prob,
                 mult,
-                bg_group: None,
+                cursor: None,
             },
             "assignment candidates",
         )?;
@@ -2001,5 +2230,55 @@ mod tests {
         .expect("zero budget");
         assert_eq!(rep0, AssignmentReport::new(0, 0, 0, 0, 0));
         assert_eq!(row_multiplicities(&out, 0), vec![]);
+    }
+
+    #[test]
+    fn dense_lazy_greedy_matches_eager_across_multi_symbol_expansion_and_caps() {
+        // 3 rows over GF(4) where row 0 expands ALL 4 symbols (triggers ReadySecond -> NeedSort -> Sorted),
+        // row 1 has a 3-way tie, and row 2 is uniform.
+        let probs = [
+            0.31_f32, 0.29, 0.25, 0.15, // row 0: distinct strictly descending
+            0.30, 0.30, 0.30, 0.10, // row 1: 3-way tie
+            0.25, 0.25, 0.25, 0.25, // row 2: uniform
+        ];
+        let slab = QarySlab::<Gf4>::from_probabilities(&probs).expect("valid");
+        let mut lazy_scratch = AssignmentScratch::<Gf4>::new();
+        let mut eager_scratch = AssignmentScratch::<Gf4>::new();
+        let mut lazy_out = MultiplicityMatrix::<Gf4>::with_capacity(3, 12).expect("alloc");
+        let mut eager_out = MultiplicityMatrix::<Gf4>::with_capacity(3, 12).expect("alloc");
+
+        for policy in [UniformRowPolicy::Erase, UniformRowPolicy::Assign] {
+            for retained in [None, Some(1), Some(2), Some(3), Some(4)] {
+                for budget in [Budget::Sum(10), Budget::Cost(12), Budget::Cost(3)] {
+                    let mut cfg =
+                        Config::new(1, budget, Assignment::Greedy).with_uniform_rows(policy);
+                    if let Some(k) = retained {
+                        cfg = cfg.with_retained_symbols(k);
+                    }
+                    let limits = Limits::new(3, 16, 1000, 10_000, 10_000, 1000, 1000);
+                    let res_lazy = assign_dense_into(
+                        slab.as_view(),
+                        cfg,
+                        limits,
+                        &mut lazy_scratch,
+                        &mut lazy_out,
+                    );
+
+                    // Compare directly against the eager `collect_dense` + `run_greedy` reference.
+                    eager_scratch.reset();
+                    collect_dense(slab.as_view(), cfg, &mut eager_scratch).expect("eager collect");
+                    let res_eager =
+                        finish_assignment(3, cfg, limits, None, &mut eager_scratch, &mut eager_out);
+
+                    assert_eq!(
+                        res_lazy, res_eager,
+                        "policy={policy:?} retained={retained:?} budget={budget:?}"
+                    );
+                    if res_lazy.is_ok() {
+                        assert_eq!(lazy_out, eager_out);
+                    }
+                }
+            }
+        }
     }
 }

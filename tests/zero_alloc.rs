@@ -261,6 +261,62 @@ fn gs_steady_state_routes_and_erasures_do_not_allocate() {
     });
     assert_eq!(er_allocs, 0, "gs_erasures: steady-state allocated");
     assert!(er_list.iter().any(|c| c.polynomial() == &msg_r1));
+
+    // 6. GS Erasure decoding hitting `UniformReencode` (active = 20, k = 6, radius = 9)
+    let dom24 = EvaluationDomain::<Gf8B>::arbitrary(
+        (1..=24u128)
+            .map(|i| Elem::<Gf8B>::from_index(i).unwrap())
+            .collect(),
+    )
+    .unwrap();
+    let params24 = GsParams::search(24, 6, 9, limits).unwrap();
+    let dec24 = gs::Decoder::new_binary(dom24, params24, limits).unwrap();
+    let msg6_a = Polynomial::<Gf8B>::from_coefficients(
+        &(0..6u128)
+            .map(|i| Elem::<Gf8B>::from_index(i * 11 + 3).unwrap())
+            .collect::<Vec<_>>(),
+    )
+    .unwrap();
+    let msg6_b = Polynomial::<Gf8B>::from_coefficients(
+        &(0..6u128)
+            .map(|i| Elem::<Gf8B>::from_index(i * 13 + 7).unwrap())
+            .collect::<Vec<_>>(),
+    )
+    .unwrap();
+    let er24_a = corrupt(
+        &encode(dec24.points(), &msg6_a),
+        &[1, 3, 5, 7, 9, 11, 13, 15, 17],
+    );
+    let er24_b = corrupt(
+        &encode(dec24.points(), &msg6_b),
+        &[2, 4, 6, 8, 10, 14, 16, 18, 20],
+    );
+    let mut ws24 = dec24.workspace().unwrap();
+    let mut list24 = dec24.candidate_list().unwrap();
+    for _ in 0..2 {
+        for (rx, er) in [
+            (&er24_a, [0usize, 4, 8, 12]),
+            (&er24_b, [1, 5, 9, 23]),
+            (&er24_a, [0, 6, 12, 23]),
+            (&er24_b, [3, 7, 11, 15]),
+            (&er24_a, [2, 8, 14, 22]),
+            (&er24_b, [1, 3, 5, 21]),
+        ] {
+            dec24
+                .decode_erasures_into(rx, &er, &mut ws24, &mut list24)
+                .unwrap();
+        }
+    }
+    let er24_allocs = count_allocations(|| {
+        dec24
+            .decode_erasures_into(&er24_a, &[0, 4, 10, 20], &mut ws24, &mut list24)
+            .unwrap();
+    });
+    assert_eq!(
+        er24_allocs, 0,
+        "gs_erasures_reencode: steady-state allocated"
+    );
+    assert!(list24.iter().any(|c| c.polynomial() == &msg6_a));
 }
 
 #[test]

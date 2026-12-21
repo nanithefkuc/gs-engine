@@ -131,6 +131,15 @@ pub(crate) struct UniformReencodeScratch<F: FieldBuffer> {
     temp: Polynomial<F>,
     term: Polynomial<F>,
     rem: Polynomial<F>,
+    pub(crate) erasure_vanishing: Polynomial<F>,
+    pub(crate) erasure_r: Polynomial<F>,
+    pub(crate) erasure_newton: NewtonScratch<F>,
+    pub(crate) erasure_psi: Polynomial<F>,
+    pub(crate) erasure_g_rem: Polynomial<F>,
+    pub(crate) erasure_psi_powers: Vec<Polynomial<F>>,
+    pub(crate) erasure_g_rem_powers: Vec<Polynomial<F>>,
+    pub(crate) erasure_temp: Polynomial<F>,
+    pub(crate) erasure_rem: Polynomial<F>,
 }
 
 impl<F: FieldBuffer> UniformReencodeScratch<F> {
@@ -149,6 +158,15 @@ impl<F: FieldBuffer> UniformReencodeScratch<F> {
             temp: Polynomial::zero(),
             term: Polynomial::zero(),
             rem: Polynomial::zero(),
+            erasure_vanishing: Polynomial::zero(),
+            erasure_r: Polynomial::zero(),
+            erasure_newton: NewtonScratch::default(),
+            erasure_psi: Polynomial::zero(),
+            erasure_g_rem: Polynomial::zero(),
+            erasure_psi_powers: Vec::new(),
+            erasure_g_rem_powers: Vec::new(),
+            erasure_temp: Polynomial::zero(),
+            erasure_rem: Polynomial::zero(),
         }
     }
 }
@@ -197,14 +215,90 @@ pub(crate) fn interpolate_uniform_reencode_into<F: FieldBuffer>(
         "interpolate_uniform_reencode_into: y_degree {y_degree} exceeds prepared y_degree {}",
         prepared.y_degree
     );
-    let rows = checked_add(y_degree, 1, "uniform re-encoding module rows")?;
+    let _ = checked_add(y_degree, 1, "uniform re-encoding module rows")?;
 
     geometry.interpolate_into(received, geom_scratch, &mut scratch.r)?;
     scratch
         .r
         .div_rem_into(&prepared.psi, &mut scratch.r_tilde, &mut scratch.e)?;
 
-    populate_uniform_matrix(prepared, scratch, rows, multiplicity, y_degree)?;
+    interpolate_uniform_reencode_core(
+        code_len,
+        dimension,
+        multiplicity,
+        &prepared.psi_powers,
+        &prepared.g_rem_powers,
+        bounds,
+        scratch,
+        output_rows,
+        shift_out,
+    )
+}
+
+/// Uniform GS re-encoding over active-erasure factors stored in `scratch`
+/// (used by erasure-punctured GS without widening `gs::Workspace` auto-trait bounds).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn interpolate_uniform_reencode_active_into<F: FieldBuffer>(
+    code_len: usize,
+    dimension: usize,
+    multiplicity: usize,
+    max_psi_power: usize,
+    bounds: InterpolationBounds,
+    scratch: &mut UniformReencodeScratch<F>,
+    output_rows: &mut Vec<Polynomial<F>>,
+    shift_out: &mut Polynomial<F>,
+) -> Result<usize, Error> {
+    scratch
+        .erasure_r
+        .div_rem_into(&scratch.erasure_psi, &mut scratch.r_tilde, &mut scratch.e)?;
+    let psi_powers = core::mem::take(&mut scratch.erasure_psi_powers);
+    let g_rem_powers = core::mem::take(&mut scratch.erasure_g_rem_powers);
+    let res = interpolate_uniform_reencode_core(
+        code_len,
+        dimension,
+        multiplicity,
+        &psi_powers[..=max_psi_power],
+        &g_rem_powers[..=multiplicity],
+        bounds,
+        scratch,
+        output_rows,
+        shift_out,
+    );
+    scratch.erasure_psi_powers = psi_powers;
+    scratch.erasure_g_rem_powers = g_rem_powers;
+    res
+}
+
+#[allow(clippy::too_many_arguments)]
+fn interpolate_uniform_reencode_core<F: FieldBuffer>(
+    code_len: usize,
+    dimension: usize,
+    multiplicity: usize,
+    psi_powers: &[Polynomial<F>],
+    g_rem_powers: &[Polynomial<F>],
+    bounds: InterpolationBounds,
+    scratch: &mut UniformReencodeScratch<F>,
+    output_rows: &mut Vec<Polynomial<F>>,
+    shift_out: &mut Polynomial<F>,
+) -> Result<usize, Error> {
+    let y_weight = bounds.y_weight();
+    assert_eq!(
+        y_weight,
+        dimension.saturating_sub(1),
+        "interpolate_uniform_reencode_into: y_weight {y_weight} must equal k - 1 ({})",
+        dimension.saturating_sub(1)
+    );
+    let y_degree = bounds.y_degree();
+    let rows = checked_add(y_degree, 1, "uniform re-encoding module rows")?;
+
+    populate_uniform_matrix(
+        psi_powers,
+        g_rem_powers,
+        scratch,
+        rows,
+        multiplicity,
+        y_degree,
+    )?;
 
     let mat = scratch.mat.as_mut().expect("matrix initialized");
     mat.reduce_weak_popov_scratch(&scratch.shifts, &mut scratch.reduction)
@@ -230,14 +324,22 @@ pub(crate) fn interpolate_uniform_reencode_into<F: FieldBuffer>(
         resource: "uniform re-encoding weighted degree",
     })?;
 
-    reconstruct_uniform_rows(prepared, scratch, best_row, rows, multiplicity, output_rows)?;
+    reconstruct_uniform_rows(
+        psi_powers,
+        scratch,
+        best_row,
+        rows,
+        multiplicity,
+        output_rows,
+    )?;
     shift_out.assign_packed(scratch.e.as_packed())?;
     debug_assert_eq!(actual_weighted_degree(output_rows, y_weight)?, actual_deg);
     Ok(actual_deg)
 }
 
 fn populate_uniform_matrix<F: FieldBuffer>(
-    prepared: &PreparedUniformReencode<F>,
+    psi_powers: &[Polynomial<F>],
+    g_rem_powers: &[Polynomial<F>],
     scratch: &mut UniformReencodeScratch<F>,
     rows: usize,
     multiplicity: usize,
@@ -282,7 +384,7 @@ fn populate_uniform_matrix<F: FieldBuffer>(
     let mat = scratch.mat.as_mut().expect("matrix initialized");
 
     for row_idx in 0..multiplicity.min(rows) {
-        let g_pow = &prepared.g_rem_powers[multiplicity - row_idx];
+        let g_pow = &g_rem_powers[multiplicity - row_idx];
         for col_idx in 0..row_idx {
             let neg_r_pow = &scratch.neg_r_tilde_powers[row_idx - col_idx];
             if neg_r_pow.is_zero() {
@@ -304,7 +406,7 @@ fn populate_uniform_matrix<F: FieldBuffer>(
     }
 
     for row_idx in multiplicity..rows {
-        let psi_pow = &prepared.psi_powers[row_idx - multiplicity];
+        let psi_pow = &psi_powers[row_idx - multiplicity];
         for sub_col in 0..multiplicity {
             let neg_r_pow = &scratch.neg_r_tilde_powers[multiplicity - sub_col];
             if neg_r_pow.is_zero() {
@@ -365,7 +467,7 @@ fn select_minimal_shifted_row<F: FieldBuffer>(
 }
 
 fn reconstruct_uniform_rows<F: FieldBuffer>(
-    prepared: &PreparedUniformReencode<F>,
+    psi_powers: &[Polynomial<F>],
     scratch: &mut UniformReencodeScratch<F>,
     best_row: usize,
     rows: usize,
@@ -382,10 +484,10 @@ fn reconstruct_uniform_rows<F: FieldBuffer>(
         if entry.is_zero() {
             out_row.set_zero();
         } else if col_idx <= multiplicity {
-            entry.multiply_into(&prepared.psi_powers[multiplicity - col_idx], out_row)?;
+            entry.multiply_into(&psi_powers[multiplicity - col_idx], out_row)?;
         } else {
             entry.div_rem_into(
-                &prepared.psi_powers[col_idx - multiplicity],
+                &psi_powers[col_idx - multiplicity],
                 out_row,
                 &mut scratch.rem,
             )?;
@@ -1066,7 +1168,31 @@ fn disjoint_slice_pair_mut<T>(
     }
 }
 
-fn multiply_x_minus_in_place<F: FieldBuffer>(
+pub(crate) fn build_power_table_into<F: FieldBuffer>(
+    base: &Polynomial<F>,
+    max_power: usize,
+    powers: &mut Vec<Polynomial<F>>,
+    resource: &'static str,
+) -> Result<(), Error> {
+    let count = checked_add(max_power, 1, resource)?;
+    ensure_poly_vec_len(powers, count, resource)?;
+    powers[0].set_zero();
+    powers[0].set_coefficient(0, Elem::<F>::ONE)?;
+    if max_power >= 1 {
+        powers[1].assign_packed(base.as_packed())?;
+    }
+    for power in 2..=max_power {
+        let (head, tail) = powers.split_at_mut(power);
+        if power.is_multiple_of(2) {
+            head[power / 2].square_into(&mut tail[0])?;
+        } else {
+            head[power - 1].multiply_into(&head[1], &mut tail[0])?;
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn multiply_x_minus_in_place<F: FieldBuffer>(
     poly: &mut Polynomial<F>,
     x: Elem<F>,
     temp: &mut Polynomial<F>,
