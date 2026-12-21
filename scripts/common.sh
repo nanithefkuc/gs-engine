@@ -26,7 +26,7 @@ API_TARGETS="x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu wasm32-unknown-u
 API_PATHS_MODE="enforce"
 # Every Cargo feature except default and internals; api.sh fails when this
 # disagrees with the manifest, so a new feature cannot drop out of the all cell.
-API_STABLE_FEATURES="parallel,simd,simd512,std"
+API_STABLE_FEATURES="curve,parallel,simd,simd512,std"
 
 # Coverage: the library forbids unsafe and every line counts; no exclusions.
 COV_IGNORE=""

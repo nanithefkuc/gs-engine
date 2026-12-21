@@ -91,6 +91,16 @@ pub enum Error {
     },
     /// All rows are uninformative (erased/uniform) under a sparse/KV decode call.
     NoInformation,
+    /// Supplied algebraic-geometry curve, divisor, or evaluation support is invalid.
+    InvalidCurveGeometry {
+        /// Static description of the violated curve-geometry requirement.
+        reason: &'static str,
+    },
+    /// Upstream algebraic function-field computation failed.
+    CurveComputationFailed {
+        /// Static description of the algebraic computation failure.
+        reason: &'static str,
+    },
 }
 
 impl fmt::Display for Error {
@@ -172,6 +182,12 @@ impl fmt::Display for Error {
             }
             Self::NoInformation => {
                 write!(formatter, "soft input contains no informative coordinates")
+            }
+            Self::InvalidCurveGeometry { reason } => {
+                write!(formatter, "invalid curve code geometry: {reason}")
+            }
+            Self::CurveComputationFailed { reason } => {
+                write!(formatter, "curve algebraic computation failed: {reason}")
             }
         }
     }
@@ -303,6 +319,46 @@ impl Error {
             _ => unreachable!("auditable upstream AlekhnovichError variant"),
         }
     }
+
+    #[cfg(feature = "curve")]
+    #[allow(clippy::needless_pass_by_value)]
+    pub(crate) fn from_funcfield(error: funcfield::error::Error) -> Self {
+        match error {
+            funcfield::error::Error::GeometryOverflow { resource } => {
+                Self::GeometryOverflow { resource }
+            }
+            funcfield::error::Error::ReserveFailed { bytes } => Self::ReserveFailed { bytes },
+            funcfield::error::Error::ResourceLimit {
+                resource,
+                required,
+                limit,
+            } => Self::ResourceLimit {
+                resource,
+                required,
+                limit,
+            },
+            funcfield::error::Error::InvalidCurveParameters { reason } => {
+                Self::InvalidCurveGeometry { reason }
+            }
+            funcfield::error::Error::InvalidPolynomial { reason }
+            | funcfield::error::Error::SingularModel { reason }
+            | funcfield::error::Error::InvalidTower { reason, .. }
+            | funcfield::error::Error::UnsupportedField { reason, .. } => {
+                Self::CurveComputationFailed { reason }
+            }
+            _ => Self::CurveComputationFailed {
+                reason: "function field computation failed",
+            },
+        }
+    }
+
+    #[cfg(feature = "curve")]
+    pub(crate) const fn from_gfm_capacity(
+        _error: gfm::CapacityError,
+        resource: &'static str,
+    ) -> Self {
+        Self::GeometryOverflow { resource }
+    }
 }
 
 fn map_root_resource_label(upstream: &'static str) -> &'static str {
@@ -319,5 +375,263 @@ fn map_root_resource_label(upstream: &'static str) -> &'static str {
         "root extraction intermediate coefficients"
     } else {
         "root extraction resource"
+    }
+}
+
+#[cfg(all(test, feature = "curve"))]
+mod curve_error_tests {
+    use alloc::format;
+
+    use super::Error;
+
+    #[test]
+    fn maps_funcfield_and_gfm_errors_cleanly_and_displays() {
+        assert_eq!(
+            Error::from_funcfield(funcfield::error::Error::GeometryOverflow { resource: "deg" }),
+            Error::GeometryOverflow { resource: "deg" }
+        );
+        assert_eq!(
+            Error::from_funcfield(funcfield::error::Error::ReserveFailed { bytes: 64 }),
+            Error::ReserveFailed { bytes: 64 }
+        );
+        assert_eq!(
+            Error::from_funcfield(funcfield::error::Error::ResourceLimit {
+                resource: "precision",
+                required: 10,
+                limit: 8,
+            }),
+            Error::ResourceLimit {
+                resource: "precision",
+                required: 10,
+                limit: 8,
+            }
+        );
+        let invalid = Error::from_funcfield(funcfield::error::Error::InvalidCurveParameters {
+            reason: "bad param",
+        });
+        assert_eq!(
+            invalid,
+            Error::InvalidCurveGeometry {
+                reason: "bad param"
+            }
+        );
+        assert!(format!("{invalid}").contains("bad param"));
+
+        let comp = Error::from_funcfield(funcfield::error::Error::InvalidPolynomial {
+            reason: "bad poly",
+        });
+        assert_eq!(comp, Error::CurveComputationFailed { reason: "bad poly" });
+        assert!(format!("{comp}").contains("bad poly"));
+
+        assert!(matches!(
+            Error::from_funcfield(funcfield::error::Error::DivisionByZero),
+            Error::CurveComputationFailed { .. }
+        ));
+        let cap_err = gfm::dense::Matrix::<fgf::prime::Mersenne31>::zeros(usize::MAX, 2)
+            .expect_err("overflow capacity");
+        assert_eq!(
+            Error::from_gfm_capacity(cap_err, "dense"),
+            Error::GeometryOverflow { resource: "dense" }
+        );
+
+        // Exercise Display formatting across all public error variants.
+        let samples = [
+            Error::GeometryOverflow { resource: "x" },
+            Error::ReserveFailed { bytes: 8 },
+            Error::ResourceLimit {
+                resource: "r",
+                required: 2,
+                limit: 1,
+            },
+            Error::NoFeasibleParameters {
+                active: 8,
+                dimension: 3,
+                radius: 7,
+            },
+            Error::InsufficientSupport {
+                active: 2,
+                dimension: 3,
+            },
+            Error::InsufficientInterpolationSpace {
+                monomials: 4,
+                constraints: 5,
+            },
+            Error::InsufficientAgreement {
+                weighted_degree: 5,
+                agreement_score: 5,
+            },
+            Error::DuplicateSymbol { coordinate: 1 },
+            Error::InvalidReliability { coordinate: 2 },
+            Error::ImpossibleRow { coordinate: 3 },
+            Error::UnsatisfiedAssignmentBudget {
+                requested: 10,
+                assigned: 4,
+            },
+            Error::NoInformation,
+            Error::InvalidCurveGeometry { reason: "geom" },
+            Error::CurveComputationFailed { reason: "comp" },
+        ];
+        for err in &samples {
+            assert_ne!(format!("{err}"), "");
+        }
+    }
+}
+
+#[cfg(test)]
+mod conversion_tests {
+    use poly_ring::{
+        AlekhnovichError, AllocationError, ArbitraryDomainError, RemainderError,
+        ResourceLimitError, RothRuckensteinError,
+    };
+    use polymat::{MatrixError, ReduceError};
+    use softmetric::MetricError;
+
+    use super::Error;
+
+    #[test]
+    fn maps_upstream_allocation_and_matrix_errors() {
+        let alloc_small = AllocationError {
+            context: "poly",
+            elements: 8,
+            element_size: 4,
+        };
+        assert_eq!(Error::from(alloc_small), Error::ReserveFailed { bytes: 32 });
+
+        let overflow_alloc = AllocationError {
+            context: "huge",
+            elements: usize::MAX,
+            element_size: 2,
+        };
+        assert_eq!(
+            Error::from(overflow_alloc),
+            Error::GeometryOverflow { resource: "huge" }
+        );
+
+        assert_eq!(
+            Error::from(RemainderError::Allocation(alloc_small)),
+            Error::ReserveFailed { bytes: 32 }
+        );
+        assert_eq!(
+            Error::from(ArbitraryDomainError::Allocation(alloc_small)),
+            Error::ReserveFailed { bytes: 32 }
+        );
+
+        assert_eq!(
+            Error::from_matrix_error(&MatrixError::GeometryOverflow { context: "dims" }, 4, 8),
+            Error::GeometryOverflow { resource: "dims" }
+        );
+        assert_eq!(
+            Error::from_matrix_error(&MatrixError::AllocationFailed { entries: 6 }, 4, 8),
+            Error::ReserveFailed { bytes: 48 }
+        );
+        assert_eq!(
+            Error::from_matrix_error(
+                &MatrixError::AllocationFailed {
+                    entries: usize::MAX
+                },
+                4,
+                8
+            ),
+            Error::GeometryOverflow {
+                resource: "matrix workspace"
+            }
+        );
+        assert_eq!(
+            Error::from_matrix_error(&MatrixError::Polynomial(alloc_small), 4, 8),
+            Error::ReserveFailed { bytes: 32 }
+        );
+        assert_eq!(
+            Error::from_matrix_error(
+                &MatrixError::Reduction(ReduceError::AllocationFailed { entries: 4 }),
+                4,
+                8,
+            ),
+            Error::ReserveFailed {
+                bytes: 4 * 4usize.max(core::mem::size_of::<Option<usize>>()),
+            }
+        );
+        assert_eq!(
+            Error::from_matrix_error(
+                &MatrixError::Reduction(ReduceError::AllocationFailed {
+                    entries: usize::MAX,
+                }),
+                4,
+                8,
+            ),
+            Error::GeometryOverflow {
+                resource: "module reduction schedule"
+            }
+        );
+    }
+
+    #[test]
+    fn maps_upstream_metric_and_root_errors() {
+        let alloc_small = AllocationError {
+            context: "poly",
+            elements: 8,
+            element_size: 4,
+        };
+        assert_eq!(
+            Error::from_metric_error(&MetricError::InvalidReliability { row: 2, index: 1 }),
+            Error::InvalidReliability { coordinate: 2 }
+        );
+        assert_eq!(
+            Error::from_metric_error(&MetricError::ImpossibleRow { row: 3 }),
+            Error::ImpossibleRow { coordinate: 3 }
+        );
+        assert_eq!(
+            Error::from_metric_error(&MetricError::UnnormalizedRow { row: 5 }),
+            Error::InvalidReliability { coordinate: 5 }
+        );
+
+        assert_eq!(
+            Error::from_roth_ruckenstein(RothRuckensteinError::Allocation(alloc_small)),
+            Error::ReserveFailed { bytes: 32 }
+        );
+        for (raw, expected) in [
+            ("rr work item queue", "root work items"),
+            ("rr output root count", "output roots"),
+            ("rr scratch workspace", "root extraction scratch bytes"),
+            (
+                "rr coefficient buffer",
+                "root extraction intermediate coefficients",
+            ),
+            (
+                "rr families table",
+                "root extraction intermediate coefficients",
+            ),
+            ("rr mystery limit", "root extraction resource"),
+        ] {
+            let lim = ResourceLimitError {
+                resource: raw,
+                required: 9,
+                limit: 4,
+            };
+            assert_eq!(
+                Error::from_roth_ruckenstein(RothRuckensteinError::ResourceLimit(lim)),
+                Error::ResourceLimit {
+                    resource: expected,
+                    required: 9,
+                    limit: 4,
+                }
+            );
+        }
+
+        assert_eq!(
+            Error::from_alekhnovich(AlekhnovichError::Allocation(alloc_small)),
+            Error::ReserveFailed { bytes: 32 }
+        );
+        assert_eq!(
+            Error::from_alekhnovich(AlekhnovichError::ResourceLimit(ResourceLimitError {
+                resource: "scratch",
+                required: 12,
+                limit: 8,
+            })),
+            Error::ResourceLimit {
+                resource: "root extraction scratch bytes",
+                required: 12,
+                limit: 8,
+            }
+        );
     }
 }

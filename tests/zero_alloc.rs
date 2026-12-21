@@ -787,3 +787,287 @@ fn explicit_internal_routes_do_not_allocate() {
         );
     }
 }
+
+#[cfg(feature = "curve")]
+#[test]
+fn curve_gs_kv_and_interpolator_steady_state_do_not_allocate() {
+    use fgf::prime::Residue;
+    use funcfield::curves;
+    use funcfield::divisor::Divisor;
+    use funcfield::params::Limits as FfLimits;
+    use funcfield::space::EvaluationWorkspace;
+    use gs_engine::curve::{Bounds, Geometry, GsDecoder, HardParams, Interpolator, KvDecoder};
+
+    type Gf4 = FiniteField<2, 2, BinaryPoly<0b111>>;
+    type Fp5 = FiniteField<5, 1, Residue>;
+
+    let limits = Limits::new(8, 16, 4096, 8_000_000, 16_000_000, 100_000, 32);
+    let ff = FfLimits::new();
+
+    // 1. Binary curve GsDecoder (`new_binary` on Hermitian GF(4), full + erasures)
+    warm_backend::<Gf4>();
+    let h4 = curves::hermitian::<Gf4>(ff).unwrap().into_field();
+    let p_inf = h4.infinite_places()[0].clone();
+    let places4: Vec<_> = h4
+        .rational_places(ff)
+        .unwrap()
+        .into_iter()
+        .filter(|p| p.key() != p_inf.key())
+        .collect();
+    let sp4 = h4
+        .riemann_roch_space(&Divisor::from_place(p_inf.clone(), 3), ff)
+        .unwrap();
+    let geom4 = Geometry::new(sp4, places4, ff).unwrap();
+    let encode_ag = |g: &Geometry<Gf4>, coords: &[Elem<Gf4>]| {
+        let mut cw = vec![Elem::<Gf4>::ZERO; g.code_length()];
+        let mut ews = EvaluationWorkspace::<Gf4>::new();
+        g.evaluation_plan()
+            .evaluate_slice_into(coords, &mut ews, &mut cw)
+            .unwrap();
+        cw
+    };
+    let c4_a = [
+        Elem::<Gf4>::from_index(1).unwrap(),
+        Elem::<Gf4>::from_index(2).unwrap(),
+        Elem::<Gf4>::from_index(3).unwrap(),
+    ];
+    let c4_b = [
+        Elem::<Gf4>::from_index(3).unwrap(),
+        Elem::<Gf4>::from_index(0).unwrap(),
+        Elem::<Gf4>::from_index(2).unwrap(),
+    ];
+    let rx4_a = corrupt(&encode_ag(&geom4, &c4_a), &[0, 4]);
+    let rx4_b = corrupt(&encode_ag(&geom4, &c4_b), &[1, 6]);
+    let rx4_c = corrupt(&encode_ag(&geom4, &c4_a), &[2, 7]);
+
+    let gs4_params = HardParams::search(&geom4, 2, limits).unwrap();
+    let gs4 = GsDecoder::new_binary(geom4.clone(), gs4_params, limits, ff).unwrap();
+    let mut gs4_ws = gs4.workspace().unwrap();
+    let mut gs4_out = gs4.candidate_list().unwrap();
+    for _ in 0..2 {
+        gs4.decode_into(&rx4_a, &mut gs4_ws, &mut gs4_out).unwrap();
+        gs4.decode_into(&rx4_b, &mut gs4_ws, &mut gs4_out).unwrap();
+        gs4.decode_erasures_into(&rx4_a, &[0], &mut gs4_ws, &mut gs4_out)
+            .unwrap();
+        gs4.decode_erasures_into(&rx4_b, &[5], &mut gs4_ws, &mut gs4_out)
+            .unwrap();
+    }
+    assert_eq!(
+        count_allocations(|| {
+            let rep = gs4.decode_into(&rx4_c, &mut gs4_ws, &mut gs4_out).unwrap();
+            assert!(rep.candidates() >= 1);
+        }),
+        0,
+        "curve binary GsDecoder::decode_into steady-state allocated"
+    );
+    assert!(gs4_out.iter().any(|c| c.coordinates() == c4_a.as_slice()));
+
+    assert_eq!(
+        count_allocations(|| {
+            let rep = gs4
+                .decode_erasures_into(&rx4_c, &[2], &mut gs4_ws, &mut gs4_out)
+                .unwrap();
+            assert!(rep.candidates() >= 1);
+        }),
+        0,
+        "curve binary GsDecoder::decode_erasures_into steady-state allocated"
+    );
+
+    // 2. Small odd-characteristic GsDecoder (`new` on elliptic F_5)
+    warm_backend::<Fp5>();
+    let e5 = curves::elliptic::<Fp5>(
+        Elem::<Fp5>::ZERO,
+        Elem::<Fp5>::ZERO,
+        Elem::<Fp5>::ZERO,
+        Elem::<Fp5>::ONE,
+        Elem::<Fp5>::ONE,
+        ff,
+    )
+    .unwrap()
+    .into_field();
+    let inf5 = e5.infinite_places()[0].clone();
+    let places5: Vec<_> = e5
+        .rational_places(ff)
+        .unwrap()
+        .into_iter()
+        .filter(|p| p.key() != inf5.key())
+        .collect();
+    let sp5 = e5
+        .riemann_roch_space(&Divisor::from_place(inf5, 3), ff)
+        .unwrap();
+    let geom5 = Geometry::new(sp5, places5, ff).unwrap();
+    let encode5 = |coords: &[Elem<Fp5>]| {
+        let mut cw = vec![Elem::<Fp5>::ZERO; geom5.code_length()];
+        let mut ews = EvaluationWorkspace::<Fp5>::new();
+        geom5
+            .evaluation_plan()
+            .evaluate_slice_into(coords, &mut ews, &mut cw)
+            .unwrap();
+        cw
+    };
+    let c5_a = [
+        Elem::<Fp5>::from_index(1).unwrap(),
+        Elem::<Fp5>::from_index(3).unwrap(),
+        Elem::<Fp5>::from_index(2).unwrap(),
+    ];
+    let c5_b = [
+        Elem::<Fp5>::from_index(4).unwrap(),
+        Elem::<Fp5>::from_index(1).unwrap(),
+        Elem::<Fp5>::from_index(0).unwrap(),
+    ];
+    let rx5_a = corrupt(&encode5(&c5_a), &[0, 3]);
+    let rx5_b = corrupt(&encode5(&c5_b), &[2, 6]);
+    let rx5_c = corrupt(&encode5(&c5_a), &[1, 5]);
+    let gs5_params = HardParams::search(&geom5, 2, limits).unwrap();
+    let gs5 = GsDecoder::new(geom5.clone(), gs5_params, limits, ff).unwrap();
+    let mut gs5_ws = gs5.workspace().unwrap();
+    let mut gs5_out = gs5.candidate_list().unwrap();
+    for _ in 0..2 {
+        gs5.decode_into(&rx5_a, &mut gs5_ws, &mut gs5_out).unwrap();
+        gs5.decode_into(&rx5_b, &mut gs5_ws, &mut gs5_out).unwrap();
+    }
+    assert_eq!(
+        count_allocations(|| {
+            let rep = gs5.decode_into(&rx5_c, &mut gs5_ws, &mut gs5_out).unwrap();
+            assert!(rep.candidates() >= 1);
+        }),
+        0,
+        "curve odd-char GsDecoder::decode_into steady-state allocated"
+    );
+    assert!(gs5_out.iter().any(|c| c.coordinates() == c5_a.as_slice()));
+
+    // 3. Curve KvDecoder (`new_binary` on Hermitian GF(4): dense, sparse, and explicit matrix)
+    let build_kv4 = |coords: &[Elem<Gf4>], noisy: &[usize]| {
+        let cw = encode_ag(&geom4, coords);
+        let mut ll = vec![-6.0_f32; 8 * 4];
+        let mut off = vec![0usize];
+        let mut ent = Vec::new();
+        let om = vec![Omitted::Background(-6.0); 8];
+        for (i, &sym) in cw.iter().enumerate() {
+            let s = usize::try_from(sym.to_index()).unwrap();
+            let alt = (s + 1) % 4;
+            if noisy.contains(&i) {
+                ll[i * 4 + alt] = 0.0;
+                ll[i * 4 + s] = -0.3;
+                let mut row = vec![
+                    SparseSymbol {
+                        symbol: sym,
+                        log_likelihood: -0.3,
+                    },
+                    SparseSymbol {
+                        symbol: Elem::<Gf4>::from_index(alt as u128).unwrap(),
+                        log_likelihood: 0.0,
+                    },
+                ];
+                row.sort_by_key(|e| e.symbol.to_index());
+                ent.extend_from_slice(&row);
+            } else {
+                ll[i * 4 + s] = 0.0;
+                ent.push(SparseSymbol {
+                    symbol: sym,
+                    log_likelihood: 0.0,
+                });
+            }
+            off.push(ent.len());
+        }
+        (
+            QarySlab::<Gf4>::from_log_likelihoods(&ll).unwrap(),
+            off,
+            ent,
+            om,
+        )
+    };
+    let (s4_1, o4_1, e4_1, om4_1) = build_kv4(&c4_a, &[0, 3]);
+    let (s4_2, o4_2, e4_2, om4_2) = build_kv4(&c4_b, &[1, 5]);
+    let (s4_3, o4_3, e4_3, om4_3) = build_kv4(&c4_a, &[2, 6]);
+    let sp4_1 = SparseView::new(&o4_1, &e4_1, &om4_1).unwrap();
+    let sp4_2 = SparseView::new(&o4_2, &e4_2, &om4_2).unwrap();
+    let sp4_3 = SparseView::new(&o4_3, &e4_3, &om4_3).unwrap();
+
+    let kv4_cfg = Config::new(3, Budget::Cost(20), Assignment::Greedy);
+    let kv4 = KvDecoder::new_binary(geom4.clone(), kv4_cfg, limits, ff).unwrap();
+    let mut kv4_ws = kv4.workspace().unwrap();
+    let mut kv4_out = kv4.candidate_list().unwrap();
+    let mut kv4_mat = kv4.multiplicity_matrix().unwrap();
+    for _ in 0..2 {
+        kv4.decode_into(s4_1.as_view(), &mut kv4_ws, &mut kv4_out)
+            .unwrap();
+        kv4.decode_into(s4_2.as_view(), &mut kv4_ws, &mut kv4_out)
+            .unwrap();
+        kv4.decode_sparse_into(sp4_1, &mut kv4_ws, &mut kv4_out)
+            .unwrap();
+        kv4.decode_sparse_into(sp4_2, &mut kv4_ws, &mut kv4_out)
+            .unwrap();
+    }
+    assert_eq!(
+        count_allocations(|| {
+            kv4.decode_into(s4_3.as_view(), &mut kv4_ws, &mut kv4_out)
+                .unwrap();
+        }),
+        0,
+        "curve KvDecoder::decode_into steady-state allocated"
+    );
+    assert_eq!(kv4_out.get(0).unwrap().coordinates(), c4_a.as_slice());
+
+    assert_eq!(
+        count_allocations(|| {
+            kv4.decode_sparse_into(sp4_3, &mut kv4_ws, &mut kv4_out)
+                .unwrap();
+        }),
+        0,
+        "curve KvDecoder::decode_sparse_into steady-state allocated"
+    );
+
+    kv4.assign_into(s4_3.as_view(), &mut kv4_ws, &mut kv4_mat)
+        .unwrap();
+    let m4_view = kv4_mat.as_view();
+    assert_eq!(
+        count_allocations(|| {
+            kv4.decode_matrix_into(m4_view, s4_3.as_view(), &mut kv4_ws, &mut kv4_out)
+                .unwrap();
+        }),
+        0,
+        "curve KvDecoder::decode_matrix_into steady-state allocated"
+    );
+
+    // 4. Curve Interpolator (pinned filtration + changed inputs)
+    let bounds4 = Bounds::for_cost(geom4.genus(), geom4.divisor_degree(), 20, 8).unwrap();
+    let interp4 = Interpolator::new(geom4, bounds4, 2, limits, ff).unwrap();
+    let mut iws4 = interp4.workspace().unwrap();
+    let mut q4 = interp4.interpolant().unwrap();
+    let make_m4 = |vals: &[Elem<Gf4>]| {
+        let off: Vec<usize> = (0..=vals.len()).collect();
+        let ent: Vec<Multiplicity<Gf4>> = vals
+            .iter()
+            .enumerate()
+            .map(|(i, &symbol)| Multiplicity {
+                symbol,
+                multiplicity: if i % 2 == 0 { 2 } else { 1 },
+            })
+            .collect();
+        (off, ent)
+    };
+    let (io1, ie1) = make_m4(&rx4_a);
+    let (io2, ie2) = make_m4(&rx4_b);
+    let (io3, ie3) = make_m4(&rx4_c);
+    let im1 = MatrixView::new(&io1, &ie1).unwrap();
+    let im2 = MatrixView::new(&io2, &ie2).unwrap();
+    let im3 = MatrixView::new(&io3, &ie3).unwrap();
+    for _ in 0..2 {
+        interp4
+            .interpolate_into(im1, bounds4, &mut iws4, &mut q4)
+            .unwrap();
+        interp4
+            .interpolate_into(im2, bounds4, &mut iws4, &mut q4)
+            .unwrap();
+    }
+    assert_eq!(
+        count_allocations(|| {
+            interp4
+                .interpolate_into(im3, bounds4, &mut iws4, &mut q4)
+                .unwrap();
+        }),
+        0,
+        "curve Interpolator::interpolate_into steady-state allocated"
+    );
+}

@@ -51,7 +51,7 @@ case "${cmd}" in
         fi
         export CARGO_LLVM_COV_TARGET_DIR="${PWD}/target/llvm-cov-target"
         export CARGO_PROFILE_TEST_OPT_LEVEL=0
-        run=(cargo llvm-cov nextest --remap-path-prefix --no-report --no-tests=fail)
+        run=(cargo llvm-cov nextest --locked --remap-path-prefix --no-report --no-tests=fail)
         forced() {
             echo "── SIMD_BACKEND=${1} (tier-execution enforced)"
             SIMD_BACKEND="${1}" GS_ENGINE_REQUIRE_TIER="${1}" "${run[@]}" --all-features
@@ -104,7 +104,7 @@ case "${cmd}" in
                 exit 1
             fi
         done
-        build=(cargo llvm-cov nextest --remap-path-prefix --no-report --no-tests=pass -E 'none()')
+        build=(cargo llvm-cov nextest --locked --remap-path-prefix --no-report --no-tests=pass -E 'none()')
         cargo llvm-cov clean --workspace
         "${build[@]}" --all-features
         "${build[@]}" --no-default-features

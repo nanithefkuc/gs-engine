@@ -7,6 +7,27 @@ releases follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Added
+
+- Optional `curve` feature exposing `gs_engine::curve` (`Geometry`, `Bounds`,
+  `HardParams`, `Interpolator`, `Interpolant`, `GsDecoder`, `KvDecoder`,
+  `Workspace`, `CandidateList`, `Candidate`, `InterpolationReport`,
+  `DecodeReport`) for multipoint algebraic-geometry Guruswami–Sudan hard list
+  decoding, Kötter–Vardy soft list decoding, and nonuniform multiplicity
+  interpolation across `RationalField`, `SimpleExtension`, and `RecursiveTower`
+  presentations in `#![no_std]` + `alloc`.
+- Feature-invariant `Error::InvalidCurveGeometry` and
+  `Error::CurveComputationFailed` error variants, Criterion `curve` benchmark
+  target, and curve zero-allocation, brute-force, falsifier, and `wchannel`
+  test suites.
+
+### Changed
+
+- Raised SemVer caret floors to `poly-ring = "2.4.0"`, `polymat = "1.1.1"`, and
+  `gfm = "2.2.4"` (optional under `curve` and dev-dependency), with optional
+  `funcfield` (`v0.1.0`) gated behind `curve` (default and `no-default-features`
+  dependency trees remain unchanged).
+
 ## [0.2.0] - 2026-12-16
 
 ### Added

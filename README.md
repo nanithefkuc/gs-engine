@@ -11,8 +11,9 @@
 
 # gs-engine
 
-Generic-field genus-zero algebraic list-decoding engine in `#![no_std]` plus
-`alloc` with `#![forbid(unsafe_code)]`.
+Generic-field algebraic list-decoding engine in `#![no_std]` plus `alloc` with
+`#![forbid(unsafe_code)]`, supporting both genus-zero Reed–Solomon and optional
+multipoint algebraic-geometry (`curve`) evaluation codes `C_L(D, G)`.
 
 `gs-engine` composes [`fgf`](https://github.com/nanithefkuc/fgf),
 [`butterfly-fft`](https://github.com/nanithefkuc/butterfly-fft),
@@ -29,7 +30,13 @@ Generic-field genus-zero algebraic list-decoding engine in `#![no_std]` plus
   ranking (`list::ExactScore`);
 - **General Interpolation (`interpolation`):** minimal `(1, w)`-weighted-degree
   bivariate interpolation `Q(X, Y)` for arbitrary nonuniform CSR multiplicity
-  matrices (`MultiplicityMatrix` / `MatrixView`).
+  matrices (`MultiplicityMatrix` / `MatrixView`);
+- **Algebraic-Geometry Curves (`curve`, optional):** multipoint AG
+  Guruswami–Sudan (`curve::GsDecoder`), Kötter–Vardy (`curve::KvDecoder`), and
+  curve interpolation (`curve::Interpolator`) over arbitrary `funcfield`
+  presentations (`RationalField`, `SimpleExtension`, `RecursiveTower`) via
+  exact Riemann–Roch filtrations, local trivialization, and bounded
+  valuation-adapted BFS root lifting.
 
 ## Installation
 
@@ -200,6 +207,7 @@ assert!(!q.is_zero());
 | `simd` | Implies `std`; enables SIMD field, transform, and metric kernels |
 | `simd512` | Implies `simd`; forwards 512-bit vector support across dependencies |
 | `parallel` | Implies `std`; enables Rayon-backed `decode_batch_par_into` |
+| `curve` | Enables `funcfield` and `gfm`, exposing `curve` for multipoint AG list decoding |
 | `internals` | Exposes unstable `internals` calibration and route-forcing facade; no stability promise |
 
 Without default features, the crate builds `#![no_std]` + `alloc` with portable
