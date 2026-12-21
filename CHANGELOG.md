@@ -7,6 +7,8 @@ releases follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [0.2.1] - 2026-12-21
+
 ### Added
 
 - Optional `curve` feature exposing `gs_engine::curve` (`Geometry`, `Bounds`,
