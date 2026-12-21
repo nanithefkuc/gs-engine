@@ -8,3 +8,5 @@
 .lucid/
 .sheaf/
 bench-records/
+__pycache__/
+*.pyc

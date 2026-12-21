@@ -23,6 +23,9 @@ mod evaluate;
 mod geometry;
 mod roots;
 
+#[cfg(feature = "curve")]
+#[cfg_attr(docsrs, doc(cfg(feature = "curve")))]
+pub mod curve;
 pub mod error;
 pub mod gs;
 #[cfg(feature = "internals")]

@@ -7,6 +7,57 @@ releases follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [0.2.1] - 2026-12-21
+
+### Added
+
+- Optional `curve` feature exposing `gs_engine::curve` (`Geometry`, `Bounds`,
+  `HardParams`, `Interpolator`, `Interpolant`, `GsDecoder`, `KvDecoder`,
+  `Workspace`, `CandidateList`, `Candidate`, `InterpolationReport`,
+  `DecodeReport`) for multipoint algebraic-geometry Guruswami–Sudan hard list
+  decoding, Kötter–Vardy soft list decoding, and nonuniform multiplicity
+  interpolation across `RationalField`, `SimpleExtension`, and `RecursiveTower`
+  presentations in `#![no_std]` + `alloc`.
+- Feature-invariant `Error::InvalidCurveGeometry` and
+  `Error::CurveComputationFailed` error variants, Criterion `curve` benchmark
+  target, and curve zero-allocation, brute-force, falsifier, and `wchannel`
+  test suites.
+
+### Changed
+
+- Replaced dense `Ple::rref_into` in curve Hasse interpolation with
+  column-truncated active-submatrix `gfm::dense::Ple::redecompose_rect` plus
+  single-column `Ple::right_kernel_column_into` back-solving, hoisted
+  `binomial` coefficients and per-row `Y`-power weights out of inner column
+  loops, and shrunk curve solver workspace sizing to match
+  ([#17](https://github.com/nanithefkuc/gs-engine/issues/17)).
+- Replaced eager full-table seeding in dense greedy KV multiplicity assignment
+  (`kv::Decoder` and `curve::KvDecoder`) with a size-`n` lazy per-row frontier
+  heap that expands row symbols on demand while preserving exact tie-breaking
+  and budget semantics
+  ([#18](https://github.com/nanithefkuc/gs-engine/issues/18)).
+- Routed `gs::Decoder::decode_erasures_into` to uniform `Module` and
+  `UniformReencode` solvers when eligible using reusable active-support scratch
+  stored inside `UniformReencodeScratch`, preserving steady-state zero heap
+  allocation and the committed public API surface (reusing
+  `AlekhnovichScratch` past the root-extraction crossover is deferred to
+  [#19](https://github.com/nanithefkuc/gs-engine/issues/19) pending
+  [poly-ring#44](https://github.com/nanithefkuc/poly-ring/issues/44))
+  ([#18](https://github.com/nanithefkuc/gs-engine/issues/18)).
+- Switched optional `funcfield` from git tag `v0.1.0` to published crates.io
+  caret floor `0.1.1`, raised `gfm` caret floor to `2.3.0` (for
+  `Ple::redecompose_rect` and `Ple::right_kernel_column_into`), and refreshed
+  `Cargo.lock` across ecosystem crates (`butterfly-fft 2.1.0`, `fgf 4.5.1`,
+  `funcfield 0.1.1`, `order-domain 0.1.1`, `gfm 2.3.0`, `poly-ring 2.5.0`,
+  `polymat 1.1.2`, `softmetric 0.1.1`).
+- Ignored Python bytecode (`__pycache__/`, `*.pyc`) in `.gitignore` and set
+  `PYTHONDONTWRITEBYTECODE: "1"` in the publish workflow so API surface checks
+  do not dirty release checkouts.
+- Raised SemVer caret floors to `poly-ring = "2.4.0"`, `polymat = "1.1.1"`, and
+  `gfm = "2.2.4"` (optional under `curve` and dev-dependency), with optional
+  `funcfield` (`v0.1.0`) gated behind `curve` (default and `no-default-features`
+  dependency trees remain unchanged).
+
 ## [0.2.0] - 2026-12-16
 
 ### Added
