@@ -7,6 +7,8 @@ releases follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [0.2.2] - 2026-12-24
+
 ### Added
 
 - Always-available multiplicity-weighted Hermite Guruswami–Sudan decoding in
