@@ -52,6 +52,7 @@ simd512 = [
 ]
 parallel = ["std", "dep:rayon"]
 curve = ["dep:funcfield", "dep:gfm"]
+linear = ["dep:gfm"]
 # Unstable implementation APIs for differential tests and benchmarking.
 # This feature changes reachability only and carries no compatibility promise.
 internals = []
@@ -94,6 +95,11 @@ harness = false
 name = "curve"
 harness = false
 required-features = ["curve"]
+
+[[bench]]
+name = "linear"
+harness = false
+required-features = ["linear"]
 
 [package.metadata.docs.rs]
 all-features = true

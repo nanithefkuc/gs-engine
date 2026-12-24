@@ -101,9 +101,24 @@ pub enum Error {
         /// Static description of the algebraic computation failure.
         reason: &'static str,
     },
+    /// Field characteristic is too small to certify the linear-algebraic list-size bound.
+    SmallCharacteristic {
+        /// Characteristic `p` of the base finite field.
+        characteristic: u128,
+        /// Code dimension `k`.
+        dimension: usize,
+        /// Linear-algebraic interpolation order `s`.
+        order: usize,
+    },
+    /// Invalid dilation generator, anchor orbit, folding factor, or interpolation order.
+    InvalidOrder {
+        /// Static description of the violated order or orbit requirement.
+        reason: &'static str,
+    },
 }
 
 impl fmt::Display for Error {
+    #[allow(clippy::too_many_lines)]
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::GeometryOverflow { resource } => {
@@ -188,6 +203,22 @@ impl fmt::Display for Error {
             }
             Self::CurveComputationFailed { reason } => {
                 write!(formatter, "curve algebraic computation failed: {reason}")
+            }
+            Self::SmallCharacteristic {
+                characteristic,
+                dimension,
+                order,
+            } => {
+                write!(
+                    formatter,
+                    "field characteristic {characteristic} is smaller than dimension {dimension} for certified order {order}"
+                )
+            }
+            Self::InvalidOrder { reason } => {
+                write!(
+                    formatter,
+                    "invalid linear-algebraic order or orbit: {reason}"
+                )
             }
         }
     }
@@ -352,7 +383,7 @@ impl Error {
         }
     }
 
-    #[cfg(feature = "curve")]
+    #[cfg(any(feature = "curve", feature = "linear"))]
     pub(crate) const fn from_gfm_capacity(
         _error: gfm::CapacityError,
         resource: &'static str,
@@ -470,6 +501,12 @@ mod curve_error_tests {
             Error::NoInformation,
             Error::InvalidCurveGeometry { reason: "geom" },
             Error::CurveComputationFailed { reason: "comp" },
+            Error::SmallCharacteristic {
+                characteristic: 2,
+                dimension: 6,
+                order: 2,
+            },
+            Error::InvalidOrder { reason: "ord" },
         ];
         for err in &samples {
             assert_ne!(format!("{err}"), "");

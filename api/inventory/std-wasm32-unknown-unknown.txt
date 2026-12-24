@@ -20,6 +20,8 @@ pub gs_engine::error::Error::InsufficientSupport::active: usize
 pub gs_engine::error::Error::InsufficientSupport::dimension: usize
 pub gs_engine::error::Error::InvalidCurveGeometry
 pub gs_engine::error::Error::InvalidCurveGeometry::reason: &'static str
+pub gs_engine::error::Error::InvalidOrder
+pub gs_engine::error::Error::InvalidOrder::reason: &'static str
 pub gs_engine::error::Error::InvalidReliability
 pub gs_engine::error::Error::InvalidReliability::coordinate: usize
 pub gs_engine::error::Error::NoFeasibleParameters
@@ -33,6 +35,10 @@ pub gs_engine::error::Error::ResourceLimit
 pub gs_engine::error::Error::ResourceLimit::limit: usize
 pub gs_engine::error::Error::ResourceLimit::required: usize
 pub gs_engine::error::Error::ResourceLimit::resource: &'static str
+pub gs_engine::error::Error::SmallCharacteristic
+pub gs_engine::error::Error::SmallCharacteristic::characteristic: u128
+pub gs_engine::error::Error::SmallCharacteristic::dimension: usize
+pub gs_engine::error::Error::SmallCharacteristic::order: usize
 pub gs_engine::error::Error::UnsatisfiedAssignmentBudget
 pub gs_engine::error::Error::UnsatisfiedAssignmentBudget::assigned: usize
 pub gs_engine::error::Error::UnsatisfiedAssignmentBudget::requested: usize
@@ -132,6 +138,64 @@ impl<F> core::marker::Unpin for gs_engine::gs::Decoder<F> where PreparedGeometry
 impl<F> core::marker::UnsafeUnpin for gs_engine::gs::Decoder<F> where PreparedGeometry<F>: core::marker::UnsafeUnpin, RootConfig<F>: core::marker::UnsafeUnpin, core::option::Option<PreparedUniformReencode<F>>: core::marker::UnsafeUnpin
 impl<F> !core::panic::unwind_safe::RefUnwindSafe for gs_engine::gs::Decoder<F>
 impl<F> !core::panic::unwind_safe::UnwindSafe for gs_engine::gs::Decoder<F>
+pub struct gs_engine::gs::HermiteDecoder<F: fgf::field::FieldBuffer>
+impl<F: fgf::field::FieldBuffer> gs_engine::gs::HermiteDecoder<F>
+pub fn gs_engine::gs::HermiteDecoder<F>::candidate_list(&self) -> core::result::Result<gs_engine::list::CandidateList<F>, gs_engine::error::Error>
+pub fn gs_engine::gs::HermiteDecoder<F>::decode_erasures_into(&self, &[fgf::field::Elem<F>], &[usize], &mut gs_engine::gs::HermiteWorkspace<F>, &mut gs_engine::list::CandidateList<F>) -> core::result::Result<gs_engine::gs::HermiteReport, gs_engine::error::Error>
+pub fn gs_engine::gs::HermiteDecoder<F>::decode_into(&self, &[fgf::field::Elem<F>], &mut gs_engine::gs::HermiteWorkspace<F>, &mut gs_engine::list::CandidateList<F>) -> core::result::Result<gs_engine::gs::HermiteReport, gs_engine::error::Error>
+pub fn gs_engine::gs::HermiteDecoder<F>::new(&poly_ring::eval::domain::EvaluationDomain<F>, gs_engine::params::HermiteParams, gs_engine::params::Limits) -> core::result::Result<Self, gs_engine::error::Error>
+pub fn gs_engine::gs::HermiteDecoder<F>::new_binary(&poly_ring::eval::domain::EvaluationDomain<F>, gs_engine::params::HermiteParams, gs_engine::params::Limits) -> core::result::Result<Self, gs_engine::error::Error> where F: fgf::field::binary::BinaryField
+pub const fn gs_engine::gs::HermiteDecoder<F>::params(&self) -> gs_engine::params::HermiteParams
+pub fn gs_engine::gs::HermiteDecoder<F>::points(&self) -> &[fgf::field::Elem<F>]
+pub const fn gs_engine::gs::HermiteDecoder<F>::resources(&self) -> gs_engine::params::Resources
+pub const fn gs_engine::gs::HermiteDecoder<F>::with_candidate_order(self, gs_engine::gs::CandidateOrder) -> Self
+pub const fn gs_engine::gs::HermiteDecoder<F>::with_selection(self, gs_engine::gs::Selection) -> Self
+pub fn gs_engine::gs::HermiteDecoder<F>::workspace(&self) -> core::result::Result<gs_engine::gs::HermiteWorkspace<F>, gs_engine::error::Error>
+impl<F: core::fmt::Debug + fgf::field::FieldBuffer> core::fmt::Debug for gs_engine::gs::HermiteDecoder<F>
+pub fn gs_engine::gs::HermiteDecoder<F>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<F> core::marker::Freeze for gs_engine::gs::HermiteDecoder<F> where alloc::vec::Vec<fgf::field::Elem<F>>: core::marker::Freeze, poly_ring::poly::dense::Polynomial<F>: core::marker::Freeze, poly_ring::eval::hermite::HermitePlan<F>: core::marker::Freeze, RootConfig<F>: core::marker::Freeze
+impl<F> core::marker::Send for gs_engine::gs::HermiteDecoder<F> where alloc::vec::Vec<fgf::field::Elem<F>>: core::marker::Send, poly_ring::poly::dense::Polynomial<F>: core::marker::Send, poly_ring::eval::hermite::HermitePlan<F>: core::marker::Send, RootConfig<F>: core::marker::Send
+impl<F> core::marker::Sync for gs_engine::gs::HermiteDecoder<F> where alloc::vec::Vec<fgf::field::Elem<F>>: core::marker::Sync, poly_ring::poly::dense::Polynomial<F>: core::marker::Sync, poly_ring::eval::hermite::HermitePlan<F>: core::marker::Sync, RootConfig<F>: core::marker::Sync
+impl<F> core::marker::Unpin for gs_engine::gs::HermiteDecoder<F> where alloc::vec::Vec<fgf::field::Elem<F>>: core::marker::Unpin, poly_ring::poly::dense::Polynomial<F>: core::marker::Unpin, poly_ring::eval::hermite::HermitePlan<F>: core::marker::Unpin, RootConfig<F>: core::marker::Unpin
+impl<F> core::marker::UnsafeUnpin for gs_engine::gs::HermiteDecoder<F> where alloc::vec::Vec<fgf::field::Elem<F>>: core::marker::UnsafeUnpin, poly_ring::poly::dense::Polynomial<F>: core::marker::UnsafeUnpin, poly_ring::eval::hermite::HermitePlan<F>: core::marker::UnsafeUnpin, RootConfig<F>: core::marker::UnsafeUnpin
+impl<F> !core::panic::unwind_safe::RefUnwindSafe for gs_engine::gs::HermiteDecoder<F>
+impl<F> !core::panic::unwind_safe::UnwindSafe for gs_engine::gs::HermiteDecoder<F>
+pub struct gs_engine::gs::HermiteReport
+impl gs_engine::gs::HermiteReport
+pub const fn gs_engine::gs::HermiteReport::active(&self) -> usize
+pub const fn gs_engine::gs::HermiteReport::candidates(&self) -> usize
+pub const fn gs_engine::gs::HermiteReport::erasures(&self) -> usize
+pub const fn gs_engine::gs::HermiteReport::params(&self) -> gs_engine::params::HermiteParams
+pub const fn gs_engine::gs::HermiteReport::roots_examined(&self) -> usize
+pub const fn gs_engine::gs::HermiteReport::weighted_degree(&self) -> usize
+impl core::clone::Clone for gs_engine::gs::HermiteReport
+pub fn gs_engine::gs::HermiteReport::clone(&self) -> Self
+impl core::clone::TrivialClone for gs_engine::gs::HermiteReport
+impl core::cmp::Eq for gs_engine::gs::HermiteReport
+pub fn gs_engine::gs::HermiteReport::assert_fields_are_eq(&self)
+impl core::cmp::PartialEq for gs_engine::gs::HermiteReport
+pub fn gs_engine::gs::HermiteReport::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gs_engine::gs::HermiteReport
+pub fn gs_engine::gs::HermiteReport::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gs_engine::gs::HermiteReport
+impl core::marker::StructuralPartialEq for gs_engine::gs::HermiteReport
+impl core::marker::Freeze for gs_engine::gs::HermiteReport
+impl core::marker::Send for gs_engine::gs::HermiteReport
+impl core::marker::Sync for gs_engine::gs::HermiteReport
+impl core::marker::Unpin for gs_engine::gs::HermiteReport
+impl core::marker::UnsafeUnpin for gs_engine::gs::HermiteReport
+impl core::panic::unwind_safe::RefUnwindSafe for gs_engine::gs::HermiteReport
+impl core::panic::unwind_safe::UnwindSafe for gs_engine::gs::HermiteReport
+pub struct gs_engine::gs::HermiteWorkspace<F: fgf::field::FieldBuffer>
+impl<F: core::fmt::Debug + fgf::field::FieldBuffer> core::fmt::Debug for gs_engine::gs::HermiteWorkspace<F>
+pub fn gs_engine::gs::HermiteWorkspace<F>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<F> core::marker::Freeze for gs_engine::gs::HermiteWorkspace<F> where ModuleScratch<F>: core::marker::Freeze, RootScratch<F>: core::marker::Freeze, alloc::vec::Vec<poly_ring::poly::dense::Polynomial<F>>: core::marker::Freeze, alloc::vec::Vec<fgf::field::Elem<F>>: core::marker::Freeze + core::marker::Freeze
+impl<F> core::marker::Send for gs_engine::gs::HermiteWorkspace<F> where ModuleScratch<F>: core::marker::Send, RootScratch<F>: core::marker::Send, alloc::vec::Vec<poly_ring::poly::dense::Polynomial<F>>: core::marker::Send, alloc::vec::Vec<fgf::field::Elem<F>>: core::marker::Send + core::marker::Send
+impl<F> core::marker::Sync for gs_engine::gs::HermiteWorkspace<F> where ModuleScratch<F>: core::marker::Sync, RootScratch<F>: core::marker::Sync, alloc::vec::Vec<poly_ring::poly::dense::Polynomial<F>>: core::marker::Sync, alloc::vec::Vec<fgf::field::Elem<F>>: core::marker::Sync + core::marker::Sync
+impl<F> core::marker::Unpin for gs_engine::gs::HermiteWorkspace<F> where ModuleScratch<F>: core::marker::Unpin, RootScratch<F>: core::marker::Unpin, alloc::vec::Vec<poly_ring::poly::dense::Polynomial<F>>: core::marker::Unpin, alloc::vec::Vec<fgf::field::Elem<F>>: core::marker::Unpin + core::marker::Unpin
+impl<F> core::marker::UnsafeUnpin for gs_engine::gs::HermiteWorkspace<F> where ModuleScratch<F>: core::marker::UnsafeUnpin, RootScratch<F>: core::marker::UnsafeUnpin, alloc::vec::Vec<poly_ring::poly::dense::Polynomial<F>>: core::marker::UnsafeUnpin, alloc::vec::Vec<fgf::field::Elem<F>>: core::marker::UnsafeUnpin + core::marker::UnsafeUnpin
+impl<F> core::panic::unwind_safe::RefUnwindSafe for gs_engine::gs::HermiteWorkspace<F> where ModuleScratch<F>: core::panic::unwind_safe::RefUnwindSafe, RootScratch<F>: core::panic::unwind_safe::RefUnwindSafe, alloc::vec::Vec<poly_ring::poly::dense::Polynomial<F>>: core::panic::unwind_safe::RefUnwindSafe, alloc::vec::Vec<fgf::field::Elem<F>>: core::panic::unwind_safe::RefUnwindSafe + core::panic::unwind_safe::RefUnwindSafe
+impl<F> core::panic::unwind_safe::UnwindSafe for gs_engine::gs::HermiteWorkspace<F> where ModuleScratch<F>: core::panic::unwind_safe::UnwindSafe, RootScratch<F>: core::panic::unwind_safe::UnwindSafe, alloc::vec::Vec<poly_ring::poly::dense::Polynomial<F>>: core::panic::unwind_safe::UnwindSafe, alloc::vec::Vec<fgf::field::Elem<F>>: core::panic::unwind_safe::UnwindSafe + core::panic::unwind_safe::UnwindSafe
 pub struct gs_engine::gs::Report
 impl gs_engine::gs::Report
 pub const fn gs_engine::gs::Report::active(&self) -> usize
@@ -650,6 +714,38 @@ impl core::marker::Unpin for gs_engine::params::GsParams
 impl core::marker::UnsafeUnpin for gs_engine::params::GsParams
 impl core::panic::unwind_safe::RefUnwindSafe for gs_engine::params::GsParams
 impl core::panic::unwind_safe::UnwindSafe for gs_engine::params::GsParams
+pub struct gs_engine::params::HermiteParams
+impl gs_engine::params::HermiteParams
+pub const fn gs_engine::params::HermiteParams::block_multiplicity(&self) -> usize
+pub fn gs_engine::params::HermiteParams::bounds(&self) -> gs_engine::params::InterpolationBounds
+pub const fn gs_engine::params::HermiteParams::code_length(&self) -> usize
+pub const fn gs_engine::params::HermiteParams::dimension(&self) -> usize
+pub const fn gs_engine::params::HermiteParams::guaranteed_radius(&self) -> usize
+pub fn gs_engine::params::HermiteParams::new(usize, usize, usize, usize, usize, usize, usize, gs_engine::params::Limits) -> core::result::Result<Self, gs_engine::error::Error>
+pub const fn gs_engine::params::HermiteParams::radius(&self) -> usize
+pub fn gs_engine::params::HermiteParams::search(usize, usize, usize, usize, gs_engine::params::Limits) -> core::result::Result<Self, gs_engine::error::Error>
+pub const fn gs_engine::params::HermiteParams::total_symbols(&self) -> usize
+pub const fn gs_engine::params::HermiteParams::weight(&self) -> usize
+pub const fn gs_engine::params::HermiteParams::weighted_degree(&self) -> usize
+pub const fn gs_engine::params::HermiteParams::y_degree(&self) -> usize
+impl core::clone::Clone for gs_engine::params::HermiteParams
+pub fn gs_engine::params::HermiteParams::clone(&self) -> Self
+impl core::clone::TrivialClone for gs_engine::params::HermiteParams
+impl core::cmp::Eq for gs_engine::params::HermiteParams
+pub fn gs_engine::params::HermiteParams::assert_fields_are_eq(&self)
+impl core::cmp::PartialEq for gs_engine::params::HermiteParams
+pub fn gs_engine::params::HermiteParams::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gs_engine::params::HermiteParams
+pub fn gs_engine::params::HermiteParams::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gs_engine::params::HermiteParams
+impl core::marker::StructuralPartialEq for gs_engine::params::HermiteParams
+impl core::marker::Freeze for gs_engine::params::HermiteParams
+impl core::marker::Send for gs_engine::params::HermiteParams
+impl core::marker::Sync for gs_engine::params::HermiteParams
+impl core::marker::Unpin for gs_engine::params::HermiteParams
+impl core::marker::UnsafeUnpin for gs_engine::params::HermiteParams
+impl core::panic::unwind_safe::RefUnwindSafe for gs_engine::params::HermiteParams
+impl core::panic::unwind_safe::UnwindSafe for gs_engine::params::HermiteParams
 pub struct gs_engine::params::InterpolationBounds
 impl gs_engine::params::InterpolationBounds
 pub fn gs_engine::params::InterpolationBounds::for_cost(usize, usize, usize) -> core::result::Result<Self, gs_engine::error::Error>

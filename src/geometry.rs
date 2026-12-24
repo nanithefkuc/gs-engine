@@ -2,7 +2,7 @@
 
 use core::cmp::Ordering;
 
-use fgf::{FieldBuffer, FieldElem};
+use fgf::{Elem, FieldBuffer, FieldElem};
 use poly_ring::poly::Polynomial;
 
 use crate::error::Error;
@@ -87,6 +87,26 @@ pub(crate) fn compare_polynomials<F: FieldBuffer>(
         }
     }
     left.coefficient_count().cmp(&right.coefficient_count())
+}
+
+/// Construct `prod_i (X - anchors[i])^multiplicity` over any finite field.
+pub(crate) fn build_vanishing_with_multiplicity<F: FieldBuffer>(
+    anchors: &[Elem<F>],
+    multiplicity: usize,
+) -> Result<Polynomial<F>, Error> {
+    let mut vanishing = Polynomial::<F>::one()?;
+    let mut factor = Polynomial::<F>::zero();
+    let mut next = Polynomial::<F>::zero();
+    for &alpha in anchors {
+        factor.set_zero();
+        factor.set_coefficient(0, alpha.neg())?;
+        factor.set_coefficient(1, Elem::<F>::ONE)?;
+        for _ in 0..multiplicity {
+            vanishing.multiply_into(&factor, &mut next)?;
+            core::mem::swap(&mut vanishing, &mut next);
+        }
+    }
+    Ok(vanishing)
 }
 
 #[cfg(test)]
