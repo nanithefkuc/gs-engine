@@ -320,6 +320,43 @@ pub(crate) fn interpolate_uniform_module_raw_into<F: FieldBuffer>(
     )
 }
 
+/// Generalized Lee–O'Sullivan module interpolation for `<M, Y - R>^weight`
+/// (used by Hermite multiplicity-weighted GS where `M = prod (X - a_i)^m`).
+pub(crate) fn interpolate_hermite_module_into<F: FieldBuffer>(
+    vanishing: &Polynomial<F>,
+    r_poly: &Polynomial<F>,
+    weight: usize,
+    bounds: InterpolationBounds,
+    scratch: &mut ModuleScratch<F>,
+    output_rows: &mut Vec<Polynomial<F>>,
+) -> Result<usize, Error> {
+    let vanishing_deg = vanishing.degree().unwrap_or(0);
+    assert!(
+        vanishing_deg > 0,
+        "interpolate_hermite_module_into: vanishing polynomial must have positive degree"
+    );
+
+    let max_r_pow = weight.min(bounds.y_degree());
+    let max_r_plus_1 = checked_add(max_r_pow, 1, "hermite module R powers")?;
+    ensure_poly_vec(
+        &mut scratch.neg_r_powers,
+        max_r_plus_1,
+        "hermite module R powers",
+    )?;
+    if max_r_pow >= 1 {
+        scratch.neg_r_powers[1].assign_packed(r_poly.as_packed())?;
+        scratch.neg_r_powers[1].negate_assign();
+    }
+    interpolate_ideal_module_core(
+        vanishing_deg,
+        vanishing,
+        weight,
+        bounds,
+        scratch,
+        output_rows,
+    )
+}
+
 /// Shared body after `scratch.neg_r_powers[1]` holds `-R(X)` (when `min(s, l) >= 1`).
 fn interpolate_uniform_module_core<F: FieldBuffer>(
     points: &[Elem<F>],
@@ -330,19 +367,47 @@ fn interpolate_uniform_module_core<F: FieldBuffer>(
     scratch: &mut ModuleScratch<F>,
     output_rows: &mut Vec<Polynomial<F>>,
 ) -> Result<usize, Error> {
-    let n = points.len();
+    let best_deg = interpolate_ideal_module_core(
+        points.len(),
+        vanishing,
+        multiplicity,
+        bounds,
+        scratch,
+        output_rows,
+    )?;
+    debug_assert!(
+        crate::interpolation::verify::verify_hasse_uniform(
+            output_rows,
+            points,
+            received,
+            multiplicity
+        )
+        .expect("verified uniform module points and received geometry")
+    );
+    Ok(best_deg)
+}
+
+fn interpolate_ideal_module_core<F: FieldBuffer>(
+    vanishing_deg: usize,
+    vanishing: &Polynomial<F>,
+    multiplicity: usize,
+    bounds: InterpolationBounds,
+    scratch: &mut ModuleScratch<F>,
+    output_rows: &mut Vec<Polynomial<F>>,
+) -> Result<usize, Error> {
     let l = bounds.y_degree();
     let w = bounds.y_weight();
     let dim = checked_add(l, 1, "interpolation module dimension")?;
     let constraints = checked_mul(
-        n,
+        vanishing_deg,
         checked_triangular(multiplicity, "uniform constraints")?,
         "uniform constraints",
     )?;
 
     if multiplicity > l {
-        let end_0 = (n as u128) * (multiplicity as u128);
-        let end_l = (l as u128) * (w as u128) + (n as u128) * ((multiplicity - l) as u128);
+        let end_0 = (vanishing_deg as u128) * (multiplicity as u128);
+        let end_l =
+            (l as u128) * (w as u128) + (vanishing_deg as u128) * ((multiplicity - l) as u128);
         if end_0.min(end_l) > bounds.weighted_degree() as u128 {
             return Err(Error::InsufficientInterpolationSpace {
                 monomials: bounds.monomials(),
@@ -392,15 +457,6 @@ fn interpolate_uniform_module_core<F: FieldBuffer>(
         constraints,
         output_rows,
     )?;
-    debug_assert!(
-        crate::interpolation::verify::verify_hasse_uniform(
-            output_rows,
-            points,
-            received,
-            multiplicity
-        )
-        .expect("verified uniform module points and received geometry")
-    );
     debug_assert_eq!(
         crate::interpolation::verify::actual_weighted_degree(output_rows, bounds.y_weight()),
         Some(best_deg)

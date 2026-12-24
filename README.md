@@ -22,8 +22,17 @@ multipoint algebraic-geometry (`curve`) evaluation codes `C_L(D, G)`.
 [`softmetric`](https://github.com/nanithefkuc/softmetric) to provide:
 
 - **Guruswami–Sudan (`gs`):** checked parameter search, full-support and
-  erasure-punctured hard-decision list decoding, and sequential/parallel batch
-  decoding returning normalized degree-`< k` message polynomials;
+  erasure-punctured hard-decision list decoding, multiplicity-weighted Hermite
+  GS (`HermiteDecoder`, valid in every characteristic up to the Johnson radius
+  with block erasures), and sequential/parallel batch decoding returning
+  normalized degree-`< k` message polynomials;
+- **Linear-Algebraic List Decoding (`linear`, optional):** unified
+  Guruswami–Wang `(s + 1) x (s + 1)` weak-Popov interpolation
+  (`interpolation::LinearInterpolator`), Folded Reed–Solomon decoding
+  (`gs::DilationDecoder`), and Univariate Multiplicity decoding
+  (`gs::DifferentialDecoder`, with `new_certified` enforcing `char(F) >= k`
+  and `new_best_effort` reporting exact `list::AffineSubspace` dimensions and
+  honest `list::EnumerationStatus` values);
 - **Kötter–Vardy (`kv`):** greedy and proportional multiplicity assignment over
   dense (`softmetric::qary::QaryView`) or sparse (`kv::SparseView`) normalized
   log-likelihoods, factored KV re-encoding, and exact 384-bit log-likelihood
@@ -208,6 +217,7 @@ assert!(!q.is_zero());
 | `simd512` | Implies `simd`; forwards 512-bit vector support across dependencies |
 | `parallel` | Implies `std`; enables Rayon-backed `decode_batch_par_into` |
 | `curve` | Enables `funcfield` and `gfm`, exposing `curve` for multipoint AG list decoding |
+| `linear` | Enables `gfm` (independent of `curve`) for Folded-RS and Multiplicity linear-algebraic decoding |
 | `internals` | Exposes unstable `internals` calibration and route-forcing facade; no stability promise |
 
 Without default features, the crate builds `#![no_std]` + `alloc` with portable
@@ -215,6 +225,11 @@ arithmetic (`new_binary` and `new_ntt` domains remain available).
 
 ## Safety, Testing, and Benchmarks
 
+- **Allocation scope:** Warmed `gs::Decoder`, `kv::Decoder`, and
+  `interpolation::Interpolator` execute steady-state calls with zero heap
+  allocations. `HermiteDecoder`, `LinearInterpolator::new_multiplicity`, and
+  `DifferentialDecoder` delegate jet reconstruction to
+  `poly_ring::eval::HermitePlan`, which allocates internally.
 - **Safety:** `src/` and `benches/` enforce `#![forbid(unsafe_code)]`; test-only
   allocator wrappers are documented in [UNSAFE.md](UNSAFE.md).
 - **Benchmarks:** Public latency and throughput measurements, hardware
