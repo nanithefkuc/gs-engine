@@ -90,8 +90,11 @@ validate CHECK="all" *ARGS:
             cargo clippy --all-targets --no-default-features -- -D warnings
             cargo clippy --all-targets --no-default-features --features std -- -D warnings
             cargo clippy --all-targets --no-default-features --features curve -- -D warnings
+            cargo clippy --all-targets --no-default-features --features linear -- -D warnings
             cargo clippy --all-targets -- -D warnings
             cargo clippy --all-targets --features curve -- -D warnings
+            cargo clippy --all-targets --features linear -- -D warnings
+            cargo clippy --all-targets --features curve,linear -- -D warnings
             cargo clippy --all-targets --features parallel -- -D warnings
             cargo clippy --all-targets --features simd512 -- -D warnings
             cargo clippy --all-targets --all-features -- -D warnings
@@ -111,8 +114,11 @@ validate CHECK="all" *ARGS:
                     "--no-default-features" \
                     "--no-default-features --features std" \
                     "--no-default-features --features curve" \
+                    "--no-default-features --features linear" \
                     "" \
                     "--features curve" \
+                    "--features linear" \
+                    "--features curve,linear" \
                     "--features parallel" \
                     "--features simd512" \
                     "--all-features"
@@ -124,8 +130,11 @@ validate CHECK="all" *ARGS:
                 cargo test --lib --tests --no-default-features
                 cargo test --lib --tests --no-default-features --features std
                 cargo test --lib --tests --no-default-features --features curve
+                cargo test --lib --tests --no-default-features --features linear
                 cargo test --lib --tests
                 cargo test --lib --tests --features curve
+                cargo test --lib --tests --features linear
+                cargo test --lib --tests --features curve,linear
                 cargo test --lib --tests --features parallel
                 cargo test --lib --tests --features simd512
                 cargo test --lib --tests --all-features
@@ -133,6 +142,7 @@ validate CHECK="all" *ARGS:
             cargo test --doc --no-default-features
             cargo test --doc
             cargo test --doc --features curve
+            cargo test --doc --features linear
             cargo test --doc --all-features
             ;;
         miri)
@@ -155,6 +165,10 @@ validate CHECK="all" *ARGS:
             cargo build --lib --target wasm32-unknown-unknown --no-default-features
             cargo build --lib --target aarch64-unknown-linux-gnu --no-default-features --features curve
             cargo build --lib --target wasm32-unknown-unknown --no-default-features --features curve
+            cargo build --lib --target aarch64-unknown-linux-gnu --no-default-features --features linear
+            cargo build --lib --target wasm32-unknown-unknown --no-default-features --features linear
+            cargo build --lib --target aarch64-unknown-linux-gnu --no-default-features --features curve,linear
+            cargo build --lib --target wasm32-unknown-unknown --no-default-features --features curve,linear
             ;;
         package)
             scripts/checks.sh package

@@ -375,7 +375,7 @@ fn search_feasible_tuple(
     finish_search_result(best, first_limit, limits.max_multiplicity())
 }
 
-const fn search_candidate_key(
+pub(crate) const fn search_candidate_key(
     constraints: usize,
     mult: usize,
     y_deg: usize,
@@ -391,11 +391,11 @@ const fn search_candidate_key(
     ]
 }
 
-fn finish_search_result(
-    best: Option<(GsParams, [u128; 5])>,
+pub(crate) fn finish_search_result<T>(
+    best: Option<(T, [u128; 5])>,
     first_limit: Option<(&'static str, usize, usize)>,
     max_multiplicity: usize,
-) -> Result<GsParams, Error> {
+) -> Result<T, Error> {
     if let Some((params, _)) = best {
         return Ok(params);
     }
@@ -418,11 +418,11 @@ fn finish_search_result(
     })
 }
 
-fn finish_search_overflow(
-    best: Option<(GsParams, [u128; 5])>,
+pub(crate) fn finish_search_overflow<T>(
+    best: Option<(T, [u128; 5])>,
     first_limit: Option<(&'static str, usize, usize)>,
     resource: &'static str,
-) -> Result<GsParams, Error> {
+) -> Result<T, Error> {
     if let Some((params, _)) = best {
         return Ok(params);
     }
@@ -436,7 +436,7 @@ fn finish_search_overflow(
     Err(Error::GeometryOverflow { resource })
 }
 
-fn search_weight_zero(
+pub(crate) fn search_weight_zero(
     constraints: usize,
     d_max: usize,
     max_y_degree: usize,
@@ -455,7 +455,7 @@ fn search_weight_zero(
     Ok(Some((min_l, weighted_degree)))
 }
 
-fn search_positive_weight(
+pub(crate) fn search_positive_weight(
     y_weight: usize,
     constraints: usize,
     d_max: usize,

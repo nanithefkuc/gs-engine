@@ -70,6 +70,18 @@ allocations across all measured geometries below; 3-round medians, `<= 0.6%`
 | Hermitian `GF(9)` ($g=3$) | `curve::KvDecoder` (`new`) | $n=27, \deg G=8$, `Budget::Cost(45)` | 275590 / 614070 |
 | Hermitian `GF(9)` ($g=3$) | `curve::Interpolator` (`new`) | $n=27, \deg G=8, m=1$ | 37689 / 88810 |
 
+## Linear-Algebraic & Hermite List Decoding (0.2.2, `linear` Feature, Native Best Tier)
+
+Warmed workspaces, 3-round medians under `etale-bench`
+(`precision`, `RAYON_NUM_THREADS=1`, `setarch -R`, `--warm-up-time 1 --measurement-time 2 --sample-size 30`;
+`<= 1.37%` 3-round spread across every cell on both hosts):
+
+| Field | Decoder | Code & Parameters | Latency (ns/op) |
+| --- | --- | --- | ---: |
+| `GF(257)` | `gs::DilationDecoder` | Folded RS $n=16, m=4, k=6, s=3, \tau=9$ | 12658 / 25867 |
+| `GF(257)` | `gs::DifferentialDecoder` (`new_certified`) | Multiplicity $n=16, m=4, k=6, s=3, \tau=10$ | 479250 / 1165300 |
+| `GF(2^8)` | `gs::HermiteDecoder` (`new_binary`) | Multiplicity $n=16, m=2, k=6, \tau=9$ | 99709 / 184930 |
+
 ## Competitor Matrix
 
 Non-copyleft libraries were prioritized first: no direct non-copyleft Rust, C,

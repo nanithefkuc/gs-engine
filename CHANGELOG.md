@@ -7,6 +7,47 @@ releases follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [0.2.2] - 2026-12-24
+
+### Added
+
+- Always-available multiplicity-weighted Hermite Guruswami–Sudan decoding in
+  every characteristic via `params::HermiteParams` and `gs::{HermiteDecoder,
+  HermiteWorkspace, HermiteReport}` (`Q in <M, Y - R>^w` using
+  `poly_ring::eval::HermitePlan`, `polymat` shifted weak-Popov reduction, and
+  existing root extraction with block erasure support). Uses exact integer
+  Johnson feasibility inequalities (`K4`). Because `HermitePlan` allocates
+  internally, Hermite setup and jet reconstruction are explicitly outside the
+  steady-state zero-allocation guarantee (`A4`).
+- Opt-in `linear` feature (`dep:gfm`, independent of `curve`, `#![no_std]` +
+  `alloc` compatible) exposing unified Guruswami–Wang linear-algebraic list
+  decoding:
+  - `params::{LinearParams, LinearLimits}` (uniform Folded-RS shifts and
+    sharper Hasse shifts for Univariate Multiplicity codes).
+  - `list::{AffineSubspace, AffineSubspaceIter, EnumerationStatus}` with exact
+    checked cardinality and deterministic bounded enumeration.
+  - `interpolation::{LinearInterpolator, LinearWorkspace, LinearInterpolant,
+    LinearReport}` reusing `polymat::PolynomialMatrix::reduce_weak_popov_scratch`
+    and retaining every admissible reduced basis row.
+  - `gs::{DilationDecoder, DifferentialDecoder, LinearReport}` intersecting
+    full linear systems (including singular pivots, coupled constraints, `X^v`
+    divisibility checks, degenerate rows, and trailing degrees `>= k`) via
+    `gfm::dense::Ple`. `DifferentialDecoder::new_certified` enforces
+    `char(F) >= k` (for `s >= 2`) and `1 <= s <= min(m, k)`, while
+    `new_best_effort` operates in every characteristic and reports exact
+    subspace dimensions and honest `EnumerationStatus` values.
+  - Criterion benchmark target `benches/linear.rs` (`required-features =
+    ["linear"]`).
+- Feature-invariant `Error::SmallCharacteristic` and `Error::InvalidOrder`
+  variants on `error::Error`.
+
+### Changed
+
+- Added `linear` to `API_STABLE_FEATURES`, expanded the `ECOSYSTEM` allowlist
+  in `scripts/common.sh`, and extended `justfile` `lint`, `features`, and
+  `cross` recipes to check `--no-default-features --features linear`,
+  `--features linear`, and `--features curve,linear`.
+
 ## [0.2.1] - 2026-12-21
 
 ### Added

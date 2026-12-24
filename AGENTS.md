@@ -31,7 +31,7 @@ Run all build, test, and benchmark commands on a remote compute node (`U1`):
   `coverage-html`, `api`, `msrv`, `cross`, `package`, `publish-dry`, `release`).
 - `just api-update` — regenerate committed `api/` inventory (authorized API changes only).
 - `just bench <mode> [ARGS]` — Criterion targets `gs`, `kv`, `interpolation`,
-  `batch`, `curve` (pin to `ETALE_CORE` under `etale-bench` per `B2`).
+  `batch`, `curve`, `linear` (pin to `ETALE_CORE` under `etale-bench` per `B2`).
 
 ## Closed Public Module Surface (`A1`, `A2`)
 
@@ -40,11 +40,11 @@ Every stable item has one canonical path; root re-exports and globs outside
 
 | Module | Public surface |
 | --- | --- |
-| `error` | `Error` (`#[non_exhaustive]`, 14 variants) |
-| `params` | `Limits`, `GsParams`, `InterpolationBounds`, `Resources` |
-| `list` | `CandidateList`, `Candidate`, `Metrics`, `ExactScore` |
-| `interpolation` | `Interpolator`, `Workspace`, `Report`, `MultiplicityMatrix`, `MatrixView`, `Multiplicity` |
-| `gs` | `Decoder`, `Workspace`, `Report`, `Selection`, `CandidateOrder` |
+| `error` | `Error` (`#[non_exhaustive]`, 16 variants) |
+| `params` | `Limits`, `GsParams`, `HermiteParams`, `InterpolationBounds`, `Resources`; (`linear`): `LinearLimits`, `LinearParams` |
+| `list` | `CandidateList`, `Candidate`, `Metrics`, `ExactScore`; (`linear`): `AffineSubspace`, `AffineSubspaceIter`, `EnumerationStatus` |
+| `interpolation` | `Interpolator`, `Workspace`, `Report`, `MultiplicityMatrix`, `MatrixView`, `Multiplicity`; (`linear`): `LinearInterpolator`, `LinearWorkspace`, `LinearInterpolant`, `LinearReport` |
+| `gs` | `Decoder`, `Workspace`, `Report`, `Selection`, `CandidateOrder`, `HermiteDecoder`, `HermiteWorkspace`, `HermiteReport`; (`linear`): `DilationDecoder`, `DifferentialDecoder`, `LinearReport` |
 | `kv` | `Decoder`, `Config`, `Workspace`, `Report`, `AssignmentReport`, `Assignment`, `Budget`, `UniformRowPolicy`, `SparseView`, `SparseSymbol`, `Omitted` |
 | `curve` | Feature-gated (`curve`): `Geometry`, `Bounds`, `HardParams`, `Interpolator`, `Interpolant`, `GsDecoder`, `KvDecoder`, `Workspace`, `CandidateList`, `Candidate`, `InterpolationReport`, `DecodeReport` |
 | `internals` | Feature-gated (`internals`) unstable facade (`K5`): `InterpolationRoute`, cost keys/selectors, Hasse verifiers, route-forcing helpers |
@@ -74,6 +74,8 @@ Every fallible API returns `error::Error`:
 | `NoInformation` | All rows uninformative (`sum == 0` / uniform erased) in KV |
 | `InvalidCurveGeometry { reason }` | Invalid AG curve support, divisor intersection, `k == 0`, or non-injective evaluation |
 | `CurveComputationFailed { reason }` | Non-geometry upstream algebraic function-field failure |
+| `SmallCharacteristic { characteristic, dimension, order }` | Field characteristic `< dimension` for certified differential order `>= 2` |
+| `InvalidOrder { reason }` | Invalid dilation generator, anchor orbit, folding factor, or order |
 
 Contract violations (`E3` — mismatched slice/domain lengths, `n == 0`, `k == 0`,
 `k > n`, zero NTT shift, non-monotone/unsorted/zero-mult CSR `MatrixView`,
@@ -95,6 +97,7 @@ dev-only `wchannel` tag, `gfm`, `criterion`) per `U4`.
 | `simd512` | Implies `simd`; forwards `*/simd512` to dependencies |
 | `parallel` | Implies `std`; enables `rayon` and `decode_batch_par_into` on genus-0 and curve decoders |
 | `curve` | Enables `funcfield` and `gfm`, exposing `pub mod curve` for multipoint AG list decoding |
+| `linear` | Enables `gfm` (independent of `curve`) for Guruswami–Wang Folded-RS and Multiplicity linear-algebraic decoding |
 | `internals` | Exposes `pub mod internals` (`K5`); activates no dependencies; no stability promise |
 
 ## Domain Invariants & Quality Gates
@@ -103,9 +106,12 @@ dev-only `wchannel` tag, `gfm`, `criterion`) per `U4`.
   and field negation via `fgf`; binary AFFT and Alekhnovich lifting are explicit
   `BinaryField` opt-ins (`new_binary`), NTT cosets use `new_ntt`, and `inv(0) == 0`
   from `fgf` is always guarded by explicit `is_zero()` checks.
-- **Bounded & reusable resources (`A4`):** `Limits` bounds every allocation and
-  search; warmed `Workspace`, `CandidateList`, and `MultiplicityMatrix` execute
-  steady-state operations with zero heap allocations (`tests/zero_alloc.rs`).
+- **Bounded & reusable resources (`A4`):** `Limits` / `LinearLimits` bound
+  allocations and search; warmed `gs::Decoder`, `kv::Decoder`, and
+  `interpolation::Interpolator` execute steady-state calls with zero heap
+  allocations (`tests/zero_alloc.rs`). `poly_ring::eval::HermitePlan`-backed
+  `HermiteDecoder`, `LinearInterpolator::new_multiplicity`, and
+  `DifferentialDecoder` allocate during setup and jet reconstruction.
 - **Transactional output & deterministic order:** Errors leave caller-owned
   `CandidateList`, `BivariatePolynomial`, and `MultiplicityMatrix` unchanged.
   Candidates are degree-`< k` message polynomials in canonical/ranked order
