@@ -1,6 +1,6 @@
 [package]
 name = "gs-engine"
-version = "0.2.2"
+version = "0.2.3"
 edition = "2024"
 rust-version = "1.93"
 description = "Generic-field genus-zero Guruswami-Sudan and Kotter-Vardy algebraic list-decoding engine"
