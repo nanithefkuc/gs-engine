@@ -1131,8 +1131,13 @@ mod tests {
         // In char 2, binom(2, 1) == 0 while binom(1, 1) == 1.
         let mut y_pows = vec![Elem::<Gf4>::ZERO; 3];
         let mut row_w = vec![Elem::<Gf4>::ZERO; 3];
+        fill_y_powers(Elem::<Gf4>::ONE, &mut []);
         fill_y_powers(Elem::<Gf4>::ZERO, &mut y_pows);
         fill_row_y_weights(&filt, 1, &y_pows, &mut row_w);
+        assert_eq!(rows_for_multiplicity(1, 0), 1);
+        assert_eq!(rows_for_multiplicity(2, 5), 3);
+        assert_eq!(rows_for_multiplicity(3, 5), 6);
+        assert_eq!(rows_for_multiplicity(5, 1), 9);
         assert_eq!(
             row_w,
             vec![Elem::<Gf4>::ZERO, Elem::<Gf4>::ONE, Elem::<Gf4>::ZERO]

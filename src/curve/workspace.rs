@@ -388,3 +388,55 @@ pub(crate) fn ensure_len_copy<T: Copy>(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::params::Limits;
+    use fgf::FiniteField;
+
+    type F7 = FiniteField<7, 1>;
+
+    #[test]
+    fn workspace_reserve_and_budget_error_paths() {
+        let mut u64_buf: Vec<u64> = Vec::new();
+        assert!(matches!(
+            reserve_exact_if_needed(&mut u64_buf, (isize::MAX as usize) / 4, "u64_overflow"),
+            Err(Error::GeometryOverflow {
+                resource: "u64_overflow"
+            })
+        ));
+        assert!(matches!(
+            ensure_len_copy(&mut u64_buf, (isize::MAX as usize) / 4, 0, "copy_overflow"),
+            Err(Error::GeometryOverflow {
+                resource: "copy_overflow"
+            })
+        ));
+
+        let mut u8_buf: Vec<u8> = Vec::new();
+        assert!(matches!(
+            reserve_exact_if_needed(&mut u8_buf, isize::MAX as usize - 1, "u8_oom"),
+            Err(Error::ReserveFailed { .. })
+        ));
+
+        let tiny = Limits::new(16, 16, 4096, usize::MAX, 1, 100_000, 32);
+        assert!(matches!(
+            check_curve_scratch_budget::<F7>(4, 4, 2, 4, false, tiny),
+            Err(Error::ResourceLimit {
+                resource: "scratch_bytes",
+                ..
+            })
+        ));
+        assert!(matches!(
+            check_curve_scratch_budget::<F7>(4, 4, 2, 4, true, tiny),
+            Err(Error::ResourceLimit {
+                resource: "scratch_bytes",
+                ..
+            })
+        ));
+        assert!(matches!(
+            check_curve_scratch_budget::<F7>(usize::MAX / 2, usize::MAX / 2, 2, 4, false, tiny),
+            Err(Error::GeometryOverflow { .. })
+        ));
+    }
+}
