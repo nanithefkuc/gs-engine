@@ -7,6 +7,8 @@ releases follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [0.2.3] - 2026-12-25
+
 ### Changed
 
 - Switched shifted weak-Popov interpolation row extraction in
