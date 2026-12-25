@@ -21,7 +21,6 @@ use crate::list::Metrics;
 #[derive(Debug)]
 pub(crate) struct WorkspaceCore<F: FieldBuffer> {
     pub(crate) ple: Option<Ple<F>>,
-    pub(crate) fill_mat: Option<Matrix<F>>,
     pub(crate) ple_cap_rows: usize,
     pub(crate) ple_cap_cols: usize,
     pub(crate) active_cols_map: Vec<usize>,
@@ -62,9 +61,6 @@ pub struct Workspace<F: FieldBuffer> {
 
 pub(crate) struct SolverParts<'a, F: FieldBuffer> {
     pub(crate) ple: &'a mut Ple<F>,
-    pub(crate) fill_mat: &'a mut Matrix<F>,
-    pub(crate) ple_cap_rows: usize,
-    pub(crate) ple_cap_cols: usize,
     pub(crate) active_map: &'a [usize],
     pub(crate) active_col_y: &'a [usize],
     pub(crate) y_powers: &'a mut [Elem<F>],
@@ -82,7 +78,6 @@ impl<F: FieldBuffer> WorkspaceCore<F> {
     const fn empty() -> Self {
         Self {
             ple: None,
-            fill_mat: None,
             ple_cap_rows: 0,
             ple_cap_cols: 0,
             active_cols_map: Vec::new(),
@@ -158,19 +153,14 @@ impl<F: FieldBuffer> WorkspaceCore<F> {
         min_rows: usize,
         min_cols: usize,
     ) -> Result<(), Error> {
-        let needs_alloc = self.ple.is_none()
-            || self.fill_mat.is_none()
-            || self.ple_cap_rows < min_rows
-            || self.ple_cap_cols < min_cols;
+        let needs_alloc =
+            self.ple.is_none() || self.ple_cap_rows < min_rows || self.ple_cap_cols < min_cols;
         if needs_alloc {
             let rows = self.ple_cap_rows.max(min_rows);
             let cols = self.ple_cap_cols.max(min_cols);
             let mat = Matrix::<F>::zeros(rows, cols)
                 .map_err(|e| Error::from_gfm_capacity(e, "curve interpolation PLE matrix"))?;
-            let fill_mat = Matrix::<F>::zeros(rows, cols)
-                .map_err(|e| Error::from_gfm_capacity(e, "curve interpolation staging matrix"))?;
             self.ple = Some(Ple::decompose(mat));
-            self.fill_mat = Some(fill_mat);
             self.ple_cap_rows = rows;
             self.ple_cap_cols = cols;
         }
@@ -184,9 +174,6 @@ impl<F: FieldBuffer> WorkspaceCore<F> {
     ) -> SolverParts<'_, F> {
         SolverParts {
             ple: self.ple.as_mut().expect("PLE initialized"),
-            fill_mat: self.fill_mat.as_mut().expect("staging matrix initialized"),
-            ple_cap_rows: self.ple_cap_rows,
-            ple_cap_cols: self.ple_cap_cols,
             active_map: &self.active_cols_map[..cols_used],
             active_col_y: &self.active_col_y[..cols_used],
             y_powers: &mut self.y_powers[..y_len],
@@ -345,11 +332,7 @@ pub(crate) fn check_curve_scratch_budget<F: FieldBuffer>(
 ) -> Result<(), Error> {
     let max_cols = max_rows.saturating_add(1).min(total_cols);
     let ple_elems = checked_mul(max_rows, max_cols, "curve PLE matrix")?;
-    let solver_bytes = checked_mul(
-        checked_mul(ple_elems, 2, "curve PLE and staging matrices")?,
-        F::BYTES,
-        "curve PLE and staging matrices",
-    )?;
+    let solver_bytes = checked_mul(ple_elems, F::BYTES, "curve PLE matrix")?;
     let root_bytes = if include_root_frontier {
         let cap_nodes = max_y_degree.max(1);
         let poly_stride = checked_mul(max_y_degree + 1, max_degree_bound + 1, "curve BFS stride")?;
@@ -404,4 +387,56 @@ pub(crate) fn ensure_len_copy<T: Copy>(
         buf.resize(needed, fill);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::params::Limits;
+    use fgf::FiniteField;
+
+    type F7 = FiniteField<7, 1>;
+
+    #[test]
+    fn workspace_reserve_and_budget_error_paths() {
+        let mut u64_buf: Vec<u64> = Vec::new();
+        assert!(matches!(
+            reserve_exact_if_needed(&mut u64_buf, (isize::MAX as usize) / 4, "u64_overflow"),
+            Err(Error::GeometryOverflow {
+                resource: "u64_overflow"
+            })
+        ));
+        assert!(matches!(
+            ensure_len_copy(&mut u64_buf, (isize::MAX as usize) / 4, 0, "copy_overflow"),
+            Err(Error::GeometryOverflow {
+                resource: "copy_overflow"
+            })
+        ));
+
+        let mut u8_buf: Vec<u8> = Vec::new();
+        assert!(matches!(
+            reserve_exact_if_needed(&mut u8_buf, isize::MAX as usize - 1, "u8_oom"),
+            Err(Error::ReserveFailed { .. })
+        ));
+
+        let tiny = Limits::new(16, 16, 4096, usize::MAX, 1, 100_000, 32);
+        assert!(matches!(
+            check_curve_scratch_budget::<F7>(4, 4, 2, 4, false, tiny),
+            Err(Error::ResourceLimit {
+                resource: "scratch_bytes",
+                ..
+            })
+        ));
+        assert!(matches!(
+            check_curve_scratch_budget::<F7>(4, 4, 2, 4, true, tiny),
+            Err(Error::ResourceLimit {
+                resource: "scratch_bytes",
+                ..
+            })
+        ));
+        assert!(matches!(
+            check_curve_scratch_budget::<F7>(usize::MAX / 2, usize::MAX / 2, 2, 4, false, tiny),
+            Err(Error::GeometryOverflow { .. })
+        ));
+    }
 }

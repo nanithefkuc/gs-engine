@@ -127,6 +127,7 @@ pub(crate) struct UniformReencodeScratch<F: FieldBuffer> {
     neg_r_tilde_powers: Vec<Polynomial<F>>,
     mat: Option<PolynomialMatrix<F>>,
     reduction: ReductionWorkspace<F>,
+    min_row: Vec<Polynomial<F>>,
     shifts: Vec<usize>,
     temp: Polynomial<F>,
     term: Polynomial<F>,
@@ -154,6 +155,7 @@ impl<F: FieldBuffer> UniformReencodeScratch<F> {
             neg_r_tilde_powers: Vec::new(),
             mat: None,
             reduction: ReductionWorkspace::new(),
+            min_row: Vec::new(),
             shifts: Vec::new(),
             temp: Polynomial::zero(),
             term: Polynomial::zero(),
@@ -300,11 +302,17 @@ fn interpolate_uniform_reencode_core<F: FieldBuffer>(
         y_degree,
     )?;
 
-    let mat = scratch.mat.as_mut().expect("matrix initialized");
-    mat.reduce_weak_popov_scratch(&scratch.shifts, &mut scratch.reduction)
+    let mat = scratch.mat.as_ref().expect("matrix initialized");
+    scratch
+        .reduction
+        .reduce_weak_popov(mat, &scratch.shifts)
         .map_err(|err| Error::from_matrix_error(&err, F::BYTES, size_of::<Polynomial<F>>()))?;
 
-    let (best_row, best_shifted_deg) = select_minimal_shifted_row(mat, &scratch.shifts, rows)?;
+    let (best_row, lead) = scratch
+        .reduction
+        .min_shifted_row()
+        .expect("reduced uniform module has a nonzero row");
+    let best_shifted_deg = lead.shifted_degree;
     let offset = (multiplicity as u128) * (dimension as u128);
     let total = (best_shifted_deg as u128) + offset;
     debug_assert!(total >= y_degree as u128);
@@ -324,14 +332,17 @@ fn interpolate_uniform_reencode_core<F: FieldBuffer>(
         resource: "uniform re-encoding weighted degree",
     })?;
 
-    reconstruct_uniform_rows(
-        psi_powers,
-        scratch,
-        best_row,
+    ensure_poly_vec_len(
+        &mut scratch.min_row,
         rows,
-        multiplicity,
-        output_rows,
+        "uniform re-encoding minimal row",
     )?;
+    scratch
+        .reduction
+        .export_row_into(best_row, &mut scratch.min_row[..rows])
+        .map_err(|err| Error::from_matrix_error(&err, F::BYTES, size_of::<Polynomial<F>>()))?;
+
+    reconstruct_uniform_rows(psi_powers, scratch, rows, multiplicity, output_rows)?;
     shift_out.assign_packed(scratch.e.as_packed())?;
     debug_assert_eq!(actual_weighted_degree(output_rows, y_weight)?, actual_deg);
     Ok(actual_deg)
@@ -436,51 +447,20 @@ fn populate_uniform_matrix<F: FieldBuffer>(
     Ok(())
 }
 
-fn select_minimal_shifted_row<F: FieldBuffer>(
-    mat: &PolynomialMatrix<F>,
-    shifts: &[usize],
-    rows: usize,
-) -> Result<(usize, usize), Error> {
-    let mut best: Option<(usize, usize, usize)> = None;
-    for row_idx in 0..rows {
-        let mut row_lead: Option<(usize, usize)> = None;
-        for (col_idx, &shift) in shifts.iter().enumerate() {
-            let Some(deg) = mat.entry(row_idx, col_idx).and_then(Polynomial::degree) else {
-                continue;
-            };
-            let shifted = checked_add(deg, shift, "uniform re-encoding shifted degree")?;
-            if row_lead.is_none_or(|(best_deg, best_col)| (shifted, col_idx) > (best_deg, best_col))
-            {
-                row_lead = Some((shifted, col_idx));
-            }
-        }
-        if let Some((shifted_deg, lead_col)) = row_lead
-            && best.is_none_or(|(_, best_deg, best_col)| {
-                (shifted_deg, lead_col) < (best_deg, best_col)
-            })
-        {
-            best = Some((row_idx, shifted_deg, lead_col));
-        }
-    }
-    let (best_row, best_shifted_deg, _) = best.expect("reduced uniform module has a nonzero row");
-    Ok((best_row, best_shifted_deg))
-}
-
 fn reconstruct_uniform_rows<F: FieldBuffer>(
     psi_powers: &[Polynomial<F>],
     scratch: &mut UniformReencodeScratch<F>,
-    best_row: usize,
     rows: usize,
     multiplicity: usize,
     output_rows: &mut Vec<Polynomial<F>>,
 ) -> Result<(), Error> {
-    let mat = scratch.mat.as_ref().expect("matrix initialized");
     ensure_poly_vec_len(output_rows, rows, "uniform re-encoding output rows")?;
     output_rows.truncate(rows);
-    for (col_idx, out_row) in output_rows.iter_mut().enumerate() {
-        let entry = mat
-            .entry(best_row, col_idx)
-            .expect("valid matrix row and column");
+    for (col_idx, (entry, out_row)) in scratch.min_row[..rows]
+        .iter()
+        .zip(output_rows.iter_mut())
+        .enumerate()
+    {
         if entry.is_zero() {
             out_row.set_zero();
         } else if col_idx <= multiplicity {
