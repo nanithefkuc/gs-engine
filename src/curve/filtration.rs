@@ -708,11 +708,20 @@ impl<F: FieldBuffer> PreparedFiltration<F> {
         workspace: &mut WorkspaceCore<F>,
     ) -> Result<SolvedInterpolant, Error> {
         let constraints = matrix.cost();
+        let max_y = bounds.y_degree();
+        let mut actual_rows = 0usize;
+        for place_idx in 0..self.code_length {
+            let row = matrix.row(place_idx).expect("validated matrix row");
+            for entry in row {
+                actual_rows += rows_for_multiplicity(entry.multiplicity, max_y);
+            }
+        }
         self.solve_with_filler(
             constraints,
+            actual_rows,
             bounds,
             workspace,
-            |row_target, active_map, active_col_y, shift_0, y_powers, row_y_weights| {
+            |view, active_map, active_col_y, shift_0, y_powers, row_y_weights| {
                 let mut row_idx = 0usize;
                 let max_y = y_powers.len() - 1;
                 let cols_len = active_map.len();
@@ -728,7 +737,7 @@ impl<F: FieldBuffer> PreparedFiltration<F> {
                             for u in 0..(mult - v) {
                                 let jet_idx = if place_idx == 0 { shift_0 + u } else { u };
                                 let jet_row = self.jet_row(place_idx, jet_idx);
-                                let dst = &mut row_target.row_mut(row_idx)[..live_bytes];
+                                let dst = &mut view.row_mut(row_idx)[..live_bytes];
                                 fill_hasse_row(
                                     dst,
                                     jet_row,
@@ -741,8 +750,8 @@ impl<F: FieldBuffer> PreparedFiltration<F> {
                         }
                     }
                 }
+                debug_assert_eq!(row_idx, actual_rows);
                 debug_assert!(row_idx <= constraints);
-                row_idx
             },
         )
     }
@@ -759,11 +768,21 @@ impl<F: FieldBuffer> PreparedFiltration<F> {
         bounds: Bounds,
         workspace: &mut WorkspaceCore<F>,
     ) -> Result<SolvedInterpolant, Error> {
+        let active_coords = match erased_mask {
+            Some(mask) => received
+                .iter()
+                .enumerate()
+                .filter(|&(idx, _)| !mask[idx])
+                .count(),
+            None => received.len(),
+        };
+        let actual_rows = active_coords * rows_for_multiplicity(mult, bounds.y_degree());
         self.solve_with_filler(
             constraints,
+            actual_rows,
             bounds,
             workspace,
-            |row_target, active_map, active_col_y, shift_0, y_powers, row_y_weights| {
+            |view, active_map, active_col_y, shift_0, y_powers, row_y_weights| {
                 let mut row_idx = 0usize;
                 let max_y = y_powers.len() - 1;
                 let v_limit = mult.min(max_y + 1);
@@ -778,14 +797,14 @@ impl<F: FieldBuffer> PreparedFiltration<F> {
                         for u in 0..(mult - v) {
                             let jet_idx = if place_idx == 0 { shift_0 + u } else { u };
                             let jet_row = self.jet_row(place_idx, jet_idx);
-                            let dst = &mut row_target.row_mut(row_idx)[..live_bytes];
+                            let dst = &mut view.row_mut(row_idx)[..live_bytes];
                             fill_hasse_row(dst, jet_row, active_map, active_col_y, row_y_weights);
                             row_idx += 1;
                         }
                     }
                 }
+                debug_assert_eq!(row_idx, actual_rows);
                 debug_assert!(row_idx <= constraints);
-                row_idx
             },
         )
     }
@@ -794,16 +813,17 @@ impl<F: FieldBuffer> PreparedFiltration<F> {
     fn solve_with_filler(
         &self,
         constraints: usize,
+        actual_rows: usize,
         bounds: Bounds,
         workspace: &mut WorkspaceCore<F>,
-        fill_rows: impl Fn(
-            &mut MatTarget<'_, '_, F>,
+        fill_rows: impl FnOnce(
+            &mut gfm::dense::ViewMut<'_, F>,
             &[usize],
             &[usize],
             usize,
             &mut [Elem<F>],
             &mut [Elem<F>],
-        ) -> usize,
+        ),
     ) -> Result<SolvedInterpolant, Error> {
         let total_cols = self.cols.len();
         let max_y = bounds.y_degree();
@@ -847,17 +867,17 @@ impl<F: FieldBuffer> PreparedFiltration<F> {
             });
         }
 
+        debug_assert!(actual_rows > 0);
+        debug_assert!(actual_rows <= constraints);
         workspace.ensure_ple_shape(constraints, cols_used)?;
         let shift_0 = self.p0_shift(max_d);
 
         let parts = workspace.solver_parts_mut(max_y + 1, cols_used);
-        let used_direct = constraints == parts.ple_cap_rows && cols_used == parts.ple_cap_cols;
-        let mut actual_rows = 0usize;
-        if used_direct {
-            parts.ple.redecompose(|view| {
-                let mut target = MatTarget::View(view);
-                actual_rows = fill_rows(
-                    &mut target,
+        parts
+            .ple
+            .redecompose_rect_with(actual_rows, cols_used, |view| {
+                fill_rows(
+                    view,
                     parts.active_map,
                     parts.active_col_y,
                     shift_0,
@@ -865,23 +885,6 @@ impl<F: FieldBuffer> PreparedFiltration<F> {
                     parts.row_y_weights,
                 );
             });
-        } else {
-            let mut target = MatTarget::Matrix(parts.fill_mat);
-            actual_rows = fill_rows(
-                &mut target,
-                parts.active_map,
-                parts.active_col_y,
-                shift_0,
-                parts.y_powers,
-                parts.row_y_weights,
-            );
-            if actual_rows > 0 {
-                parts
-                    .ple
-                    .redecompose_rect(parts.fill_mat, actual_rows, cols_used);
-            }
-        }
-        debug_assert!(actual_rows > 0);
 
         let col_profile = parts.ple.col_rank_profile();
         let c_star = col_profile
@@ -891,37 +894,15 @@ impl<F: FieldBuffer> PreparedFiltration<F> {
             .count();
         debug_assert!(c_star < cols_used);
 
-        // When `c_star == rank`, `find_pivot` found every pivot in column order without
-        // column swaps, so `q_perm` is identity and free index 0 corresponds to `c_star`.
-        // When `c_star < rank`, re-factoring the `actual_rows x (c_star + 1)` prefix yields
-        // nullity 1 so free index 0 uniquely recovers the minimal-index monic kernel vector.
-        let kernel_len = if c_star == parts.ple.rank() {
-            cols_used
-        } else {
-            let prefix_cols = c_star + 1;
-            if used_direct {
-                let mut target = MatTarget::Matrix(parts.fill_mat);
-                let _ = fill_rows(
-                    &mut target,
-                    &parts.active_map[..prefix_cols],
-                    &parts.active_col_y[..prefix_cols],
-                    shift_0,
-                    parts.y_powers,
-                    parts.row_y_weights,
-                );
-            }
-            parts
-                .ple
-                .redecompose_rect(parts.fill_mat, actual_rows, prefix_cols);
-            debug_assert_eq!(parts.ple.rank(), c_star);
-            prefix_cols
-        };
+        // `c_star` is the leftmost free column in `col_rank_profile`, so
+        // `right_kernel_for_column_into` directly recovers its monic kernel
+        // vector from the pivots preceding `c_star` without refactoring.
         parts
             .ple
-            .right_kernel_column_into(0, &mut parts.kernel_vec[..kernel_len]);
+            .right_kernel_for_column_into(c_star, &mut parts.kernel_vec[..cols_used]);
         debug_assert!(parts.kernel_vec[c_star].is_one());
         debug_assert!(
-            parts.kernel_vec[c_star + 1..kernel_len]
+            parts.kernel_vec[c_star + 1..cols_used]
                 .iter()
                 .all(|e| e.is_zero())
         );
@@ -945,19 +926,17 @@ impl<F: FieldBuffer> PreparedFiltration<F> {
     }
 }
 
-enum MatTarget<'a, 'b, F: FieldBuffer> {
-    Matrix(&'a mut Matrix<F>),
-    View(&'a mut gfm::dense::ViewMut<'b, F>),
-}
-
-impl<F: FieldBuffer> MatTarget<'_, '_, F> {
-    #[inline]
-    fn row_mut(&mut self, row: usize) -> &mut [u8] {
-        match self {
-            Self::Matrix(mat) => mat.row_mut(row),
-            Self::View(view) => view.row_mut(row),
-        }
-    }
+#[inline]
+const fn rows_for_multiplicity(mult: usize, max_y: usize) -> usize {
+    let v_cap = max_y.saturating_add(1);
+    let v_limit = if mult < v_cap { mult } else { v_cap };
+    let tail = mult - v_limit;
+    let tri = if v_limit.is_multiple_of(2) {
+        (v_limit / 2) * (v_limit + 1)
+    } else {
+        v_limit * v_limit.div_ceil(2)
+    };
+    v_limit * tail + tri
 }
 
 fn fill_y_powers<F: FieldBuffer>(symbol: Elem<F>, out: &mut [Elem<F>]) {
@@ -1001,7 +980,6 @@ fn fill_hasse_row<F: FieldBuffer>(
     active_col_y: &[usize],
     row_y_weights: &[Elem<F>],
 ) {
-    dst_row.fill(0);
     let elem_bytes = F::BYTES;
     for (dense_col, (&orig_col, &j)) in active_map.iter().zip(active_col_y.iter()).enumerate() {
         let w = row_y_weights[j];
@@ -1160,18 +1138,13 @@ mod tests {
             vec![Elem::<Gf4>::ZERO, Elem::<Gf4>::ONE, Elem::<Gf4>::ZERO]
         );
 
-        // Force Case 2 (`c_star < ple.rank()`) on BOTH `used_direct == true` (3x4) and
-        // `used_direct == false` (3x4 inside 5x6 capacity): column 1 is dependent on column 0,
-        // while columns 2 and 3 are independent pivots (so `col_rank_profile = [0, 2, 3]`, `c_star = 1 < rank = 3`).
+        // Force Case 2 (`c_star < ple.rank()`) on BOTH exact-fit capacity (3x4) and
+        // embedded capacity (3x4 inside 5x6): column 1 is dependent on column 0, while
+        // columns 2 and 3 are independent pivots (`col_rank_profile = [0, 2, 3]`,
+        // `c_star = 1 < rank = 3`).
         let mut ws = WorkspaceCore::<Gf4>::empty_for_test();
         ws.ensure_interpolation_buffers(4, 2).unwrap();
-        let fill_dep_prefix = |target: &mut MatTarget<'_, '_, Gf4>,
-                               active_map: &[usize],
-                               _active_col_y: &[usize],
-                               _shift_0: usize,
-                               _y_powers: &mut [Elem<Gf4>],
-                               _row_y_weights: &mut [Elem<Gf4>]|
-         -> usize {
+        let fill_dep_prefix = |view: &mut gfm::dense::ViewMut<'_, Gf4>, active_map: &[usize]| {
             let e1 = Elem::<Gf4>::ONE;
             let e2 = Elem::<Gf4>::from_index(2).unwrap();
             let rows: [[Elem<Gf4>; 4]; 3] = [
@@ -1181,8 +1154,7 @@ mod tests {
             ];
             let live_bytes = active_map.len() * Gf4::BYTES;
             for (r, src_row) in rows.iter().enumerate() {
-                let dst = &mut target.row_mut(r)[..live_bytes];
-                dst.fill(0);
+                let dst = &mut view.row_mut(r)[..live_bytes];
                 for (dc, &orig) in active_map.iter().enumerate() {
                     let val = src_row[orig];
                     if !val.is_zero() {
@@ -1191,12 +1163,10 @@ mod tests {
                     }
                 }
             }
-            3
         };
 
         for (cap_r, cap_c) in [(3, 4), (5, 6)] {
             ws.ple = None;
-            ws.fill_mat = None;
             ws.ple_cap_rows = 0;
             ws.ple_cap_cols = 0;
             ws.ensure_ple_shape(cap_r, cap_c).unwrap();
@@ -1207,31 +1177,9 @@ mod tests {
                 ws.active_col_y.push(0);
             }
             let parts = ws.solver_parts_mut(3, 4);
-            let used_direct = 3 == parts.ple_cap_rows && 4 == parts.ple_cap_cols;
-            if used_direct {
-                parts.ple.redecompose(|view| {
-                    let mut t = MatTarget::View(view);
-                    let _ = fill_dep_prefix(
-                        &mut t,
-                        parts.active_map,
-                        parts.active_col_y,
-                        0,
-                        parts.y_powers,
-                        parts.row_y_weights,
-                    );
-                });
-            } else {
-                let mut t = MatTarget::Matrix(parts.fill_mat);
-                let _ = fill_dep_prefix(
-                    &mut t,
-                    parts.active_map,
-                    parts.active_col_y,
-                    0,
-                    parts.y_powers,
-                    parts.row_y_weights,
-                );
-                parts.ple.redecompose_rect(parts.fill_mat, 3, 4);
-            }
+            parts.ple.redecompose_rect_with(3, 4, |view| {
+                fill_dep_prefix(view, parts.active_map);
+            });
             let c_star = parts
                 .ple
                 .col_rank_profile()
@@ -1241,24 +1189,14 @@ mod tests {
                 .count();
             assert_eq!(c_star, 1);
             assert!(c_star < parts.ple.rank());
-            if used_direct {
-                let mut t = MatTarget::Matrix(parts.fill_mat);
-                let _ = fill_dep_prefix(
-                    &mut t,
-                    &parts.active_map[..2],
-                    &parts.active_col_y[..2],
-                    0,
-                    parts.y_powers,
-                    parts.row_y_weights,
-                );
-            }
-            parts.ple.redecompose_rect(parts.fill_mat, 3, 2);
             parts
                 .ple
-                .right_kernel_column_into(0, &mut parts.kernel_vec[..2]);
-            // In GF(4), e1 * x0 + e2 * 1 = 0 => x0 = e2, x1 = 1.
+                .right_kernel_for_column_into(c_star, &mut parts.kernel_vec[..4]);
+            // In GF(4), e1 * x0 + e2 * 1 = 0 => x0 = e2, x1 = 1, trailing entries zero.
             assert_eq!(parts.kernel_vec[0], Elem::<Gf4>::from_index(2).unwrap());
             assert_eq!(parts.kernel_vec[1], Elem::<Gf4>::ONE);
+            assert!(parts.kernel_vec[2].is_zero());
+            assert!(parts.kernel_vec[3].is_zero());
         }
 
         // Exercise `v_limit = mult.min(max_y + 1)` skipping `v > max_y` and `actual_rows == 0` guard.
