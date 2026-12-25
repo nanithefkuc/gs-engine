@@ -7,6 +7,20 @@ releases follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [0.2.3] - 2026-12-25
+
+### Changed
+
+- Switched shifted weak-Popov interpolation row extraction in
+  `interpolation::{module,reencode}` to `polymat 1.2.0` single-row extraction
+  and curve interpolation in `curve::{filtration,workspace}` to `gfm 2.4.0`
+  original-column kernel extraction and direct closure-based rectangular
+  refill, avoiding full reduced-basis materialization, redundant
+  refactorization, and secondary staging matrices
+  ([#26](https://github.com/nanithefkuc/gs-engine/issues/26)).
+- Raised `polymat` caret floor to `1.2.0` and `gfm` caret floor (optional
+  `curve`/`linear` dependency and dev-dependency) to `2.4.0`.
+
 ## [0.2.2] - 2026-12-24
 
 ### Added

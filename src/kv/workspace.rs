@@ -58,3 +58,14 @@ impl<F: FieldBuffer> Workspace<F> {
         Ok(Self::with_matrix(MultiplicityMatrix::with_capacity(0, 0)?))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fgf::FiniteField;
+
+    #[test]
+    fn empty_workspace_constructs() {
+        assert!(Workspace::<FiniteField<7, 1>>::new().is_ok());
+    }
+}

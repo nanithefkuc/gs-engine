@@ -690,4 +690,32 @@ mod tests {
         let mapped = map_matrix_error::<F17>(&err);
         assert!(matches!(mapped, Error::ReserveFailed { .. }));
     }
+
+    #[test]
+    fn validate_folded_rs_orbits_and_distinct_anchors_reject_invalid_inputs() {
+        let zero = Elem::<F17>::ZERO;
+        let one = Elem::<F17>::ONE;
+        let gamma = Elem::<F17>::from_index(3).unwrap();
+
+        assert!(matches!(
+            validate_folded_rs_orbits::<F17>(&[one], zero, 2, 2),
+            Err(Error::InvalidOrder { .. })
+        ));
+        assert!(matches!(
+            validate_folded_rs_orbits::<F17>(&[one], one, 2, 3),
+            Err(Error::InvalidOrder { .. })
+        ));
+        assert!(matches!(
+            validate_folded_rs_orbits::<F17>(&[zero, one], gamma, 2, 2),
+            Err(Error::InvalidOrder { .. })
+        ));
+        assert!(matches!(
+            validate_folded_rs_orbits::<F17>(&[one, gamma], gamma, 2, 2),
+            Err(Error::InvalidOrder { .. })
+        ));
+        assert!(matches!(
+            validate_distinct_anchors::<F17>(&[one, one]),
+            Err(Error::InvalidOrder { .. })
+        ));
+    }
 }

@@ -54,7 +54,7 @@ ecosystem releases so Cargo shares one `fgf` field type across crates:
 
 ```toml
 [dependencies]
-gs-engine = "0.2.0"
+gs-engine = "0.2.3"
 fgf = "4.5.0"
 poly-ring = "2.3.0"
 butterfly-fft = "2.0.7"
@@ -65,7 +65,7 @@ For portable `no_std` + `alloc` builds without `std` or SIMD dispatch:
 
 ```toml
 [dependencies]
-gs-engine = { version = "0.2.0", default-features = false }
+gs-engine = { version = "0.2.3", default-features = false }
 fgf = { version = "4.5.0", default-features = false, features = ["alloc"] }
 poly-ring = { version = "2.3.0", default-features = false, features = ["fft"] }
 ```

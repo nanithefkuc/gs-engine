@@ -538,14 +538,14 @@ fn assemble_uniform_generators<F: FieldBuffer>(
 }
 
 fn reduce_and_extract<F: FieldBuffer>(
-    mat: &mut PolynomialMatrix<F>,
+    mat: &PolynomialMatrix<F>,
     shifts: &[usize],
     reduction: &mut ReductionWorkspace<F>,
     bounds: InterpolationBounds,
     constraints: usize,
     output_rows: &mut Vec<Polynomial<F>>,
 ) -> Result<usize, Error> {
-    let (rows, cols) = mat.shape();
+    let (rows, _) = mat.shape();
     for r in 0..rows {
         let row = mat.row(r).expect("valid row index");
         for (c, entry) in row.iter().enumerate() {
@@ -555,37 +555,17 @@ fn reduce_and_extract<F: FieldBuffer>(
         }
     }
 
-    mat.reduce_weak_popov_scratch(shifts, reduction)
+    reduction
+        .reduce_weak_popov(mat, shifts)
         .map_err(|e| map_matrix_error::<F>(&e))?;
 
-    let mut best: Option<(usize, usize, usize)> = None;
-    for r in 0..rows {
-        let row = mat.row(r).expect("valid row index");
-        let mut row_lead: Option<(usize, usize)> = None;
-        for (c, entry) in row.iter().enumerate().take(cols) {
-            let Some(deg) = entry.degree() else {
-                continue;
-            };
-            let shifted = checked_add(deg, shifts[c], "module shifted degree")?;
-            if row_lead
-                .is_none_or(|(best_shifted, best_col)| (shifted, c) > (best_shifted, best_col))
-            {
-                row_lead = Some((shifted, c));
-            }
-        }
-        if let Some((row_deg, row_col)) = row_lead
-            && best.is_none_or(|(_, best_deg, best_col)| (row_deg, row_col) < (best_deg, best_col))
-        {
-            best = Some((r, row_deg, row_col));
-        }
-    }
-
-    let Some((best_row, best_deg, _)) = best else {
+    let Some((best_row, lead)) = reduction.min_shifted_row() else {
         return Err(Error::InsufficientInterpolationSpace {
             monomials: bounds.monomials(),
             constraints,
         });
     };
+    let best_deg = lead.shifted_degree;
 
     if best_deg > bounds.weighted_degree() {
         return Err(Error::InsufficientInterpolationSpace {
@@ -594,11 +574,9 @@ fn reduce_and_extract<F: FieldBuffer>(
         });
     }
 
-    let row = mat.row(best_row).expect("valid best row index");
-    let active_len = row
-        .iter()
-        .rposition(|poly| !poly.is_zero())
-        .map_or(0, |idx| idx + 1);
+    let active_len = reduction
+        .row_nonzero_len(best_row)
+        .expect("valid best row index");
     if output_rows.len() < active_len {
         let extra = active_len - output_rows.len();
         let bytes = checked_mul(
@@ -613,9 +591,9 @@ fn reduce_and_extract<F: FieldBuffer>(
     } else if output_rows.len() > active_len {
         output_rows.truncate(active_len);
     }
-    for (dst, src) in output_rows.iter_mut().zip(&row[..active_len]) {
-        dst.assign_packed(src.as_packed())?;
-    }
+    reduction
+        .export_row_prefix_into(best_row, &mut output_rows[..active_len])
+        .map_err(|e| map_matrix_error::<F>(&e))?;
     Ok(best_deg)
 }
 
@@ -787,27 +765,21 @@ mod tests {
         assert_eq!(actual_wdeg, reported_deg);
         assert!(reported_deg <= bounds.weighted_degree());
 
-        // Check weak-Popov invariant on reduced matrix in scratch.
-        let mat = scratch.mat.as_ref().expect("reduced matrix present");
-        let (rows, cols) = mat.shape();
+        // Check weak-Popov invariant on reduced matrix retained in scratch.reduction.
+        let (rows, cols) = scratch.reduction.reduced_shape();
         let mut seen_cols = vec![false; cols];
         for r in 0..rows {
-            let row = mat.row(r).unwrap();
-            let mut lead: Option<(usize, usize)> = None;
-            for (c, entry) in row.iter().enumerate() {
-                if let Some(d) = entry.degree() {
-                    let shifted = d + c * bounds.y_weight();
-                    if lead.is_none_or(|(bd, bc)| (shifted, c) > (bd, bc)) {
-                        lead = Some((shifted, c));
-                    }
-                }
-            }
-            if let Some((_, lead_col)) = lead {
-                assert!(
-                    !seen_cols[lead_col],
-                    "reduced matrix is not in weak Popov form: duplicate leading col {lead_col}"
+            if let Some(lead) = scratch.reduction.row_leading_term(r) {
+                assert_eq!(
+                    lead.shifted_degree,
+                    lead.degree + lead.column * bounds.y_weight()
                 );
-                seen_cols[lead_col] = true;
+                assert!(
+                    !seen_cols[lead.column],
+                    "reduced matrix is not in weak Popov form: duplicate leading col {}",
+                    lead.column
+                );
+                seen_cols[lead.column] = true;
             }
         }
 
